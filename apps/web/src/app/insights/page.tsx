@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { useToast } from '@/components/ui/Toast';
 import { CommandPalette } from '@/components/command/CommandPalette';
-import { api } from '@/lib/api';
+import { api, getStoredAuth } from '@/lib/api';
 import {
   ShieldCheck,
   Clock,
@@ -27,6 +27,8 @@ export default function InsightsPage() {
   const { showToast } = useToast();
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [currentEmail, setCurrentEmail] = useState<string | undefined>(undefined);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [verifyingLedger, setVerifyingLedger] = useState(false);
   const [ledgerStatus, setLedgerStatus] = useState<{
@@ -90,6 +92,14 @@ export default function InsightsPage() {
   };
 
   useEffect(() => {
+    const auth = getStoredAuth();
+    if (!auth) {
+      setIsAuthenticated(false);
+      setLoading(false);
+      return;
+    }
+    setCurrentEmail(auth.user.email);
+    setIsAuthenticated(true);
     loadData();
   }, []);
 
@@ -127,6 +137,7 @@ export default function InsightsPage() {
   return (
     <div className="min-h-screen bg-canvas text-fg font-sans transition-colors duration-200">
       <TopBar
+        currentEmail={currentEmail}
         breadcrumbs={[{ label: 'Executive Insights & SLA' }]}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
@@ -134,6 +145,21 @@ export default function InsightsPage() {
       <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-fade-in print:p-0 font-sans">
+        {!loading && !isAuthenticated && (
+          <Card className="p-8 border-border-subtle rounded-none text-center space-y-4 font-mono">
+            <h2 className="text-xl font-serif font-bold text-ink">Authentication Required</h2>
+            <p className="text-xs text-fg-muted max-w-md mx-auto">
+              Sign in with one of the demo personas on the FlowGate launchpad to inspect tenant SLA
+              metrics and cryptographic ledger verification.
+            </p>
+            <div>
+              <Button variant="primary" size="sm" onClick={() => router.push('/')}>
+                Return to Sign-In
+              </Button>
+            </div>
+          </Card>
+        )}
+
         {/* Header Hero */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-border-subtle">
           <div>
@@ -182,9 +208,27 @@ export default function InsightsPage() {
               <span className="text-xs text-fg-muted uppercase tracking-wider">
                 [ Cryptographic Integrity ]
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-none text-[11px] font-mono bg-emerald-950/80 text-emerald-300 font-semibold border border-emerald-800">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                100% INTACT
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-none text-[11px] font-mono font-semibold border ${
+                  ledgerStatus === null
+                    ? 'bg-surface text-fg-muted border-border-subtle'
+                    : ledgerStatus.verified
+                      ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
+                      : 'bg-rose-950/80 text-rose-300 border-rose-800'
+                }`}
+              >
+                {ledgerStatus === null ? (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                ) : ledgerStatus.verified ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                )}
+                {ledgerStatus === null
+                  ? 'UNVERIFIED'
+                  : ledgerStatus.verified
+                    ? '100% INTACT'
+                    : 'TAMPER ALERT'}
               </span>
             </div>
 
@@ -303,7 +347,10 @@ export default function InsightsPage() {
                     </div>
 
                     <div className="text-[11px] text-fg-muted">
-                      Until: {new Date(d.endsAt).toLocaleDateString()}
+                      Until:{' '}
+                      {d.endDate || d.endsAt
+                        ? new Date(d.endDate || d.endsAt).toLocaleDateString()
+                        : '—'}
                     </div>
                   </div>
                 ))

@@ -21,9 +21,11 @@
 | Component             | Provider    | Public URL                                                                                                         | Description                                                                             |
 | :-------------------- | :---------- | :----------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
 | **Web Application**   | **Vercel**  | [https://flowgate-web.vercel.app](https://flowgate-web.vercel.app)                                                 | Next.js 14 App Router with Editorial-HUD UI, 3D WebGL Canvas, and 1-Click Persona Login |
-| **REST API & Engine** | **Railway** | [https://flowgate-api-production.up.railway.app](https://flowgate-api-production.up.railway.app)                   | NestJS 10 API with PostgreSQL & Redis plugins, auto-migrated & seeded                   |
-| **OpenAPI / Swagger** | **Railway** | [https://flowgate-api-production.up.railway.app/api/docs](https://flowgate-api-production.up.railway.app/api/docs) | Interactive Swagger documentation for all 30+ endpoints                                 |
-| **Health Probe**      | **Railway** | [https://flowgate-api-production.up.railway.app/health](https://flowgate-api-production.up.railway.app/health)     | Live container, database, and Redis health check                                        |
+| **REST API & Engine** | **Railway** | [https://flowgate-api-production.up.railway.app](https://flowgate-api-production.up.railway.app)                   | NestJS 10 API with PostgreSQL & Redis plugins, auto-migrated & idempotently seeded      |
+| **OpenAPI / Swagger** | **Railway** | [https://flowgate-api-production.up.railway.app/api/docs](https://flowgate-api-production.up.railway.app/api/docs) | Interactive Swagger documentation for all 40+ endpoints                                 |
+| **Health Probe**      | **Railway** | [https://flowgate-api-production.up.railway.app/health](https://flowgate-api-production.up.railway.app/health)     | Live container and database connectivity health check                                   |
+
+> **Hosting note:** The backend runs on Railway's **Free Plan** (`$0/month`, `$5/month` usage credit, serverless sleep when idle) and the frontend runs on Vercel's **Hobby Plan** (`$0/month`). If the backend has been idle, the first request may take a few seconds to wake the container and database. Database seeding on startup is idempotent and non-destructive, so demo activity persists across redeployments and restarts.
 
 ---
 
@@ -272,13 +274,19 @@ The seeded database includes pre-configured tenants, users, workflows, and live 
 
 ### Demo Credentials (Password: `FlowGatePass123!`)
 
-| Tenant        | Name & Email                        | Role           | Function in Demo                                                    |
-| :------------ | :---------------------------------- | :------------- | :------------------------------------------------------------------ |
-| **Acme Corp** | Alice Admin (`admin@acme.com`)      | `TENANT_ADMIN` | Tenant administration, workflow authoring, final approval authority |
-| **Acme Corp** | Bob Finance (`finance@acme.com`)    | `APPROVER`     | CFO approver with active Out-of-Office delegation                   |
-| **Acme Corp** | Linda Legal (`legal@acme.com`)      | `APPROVER`     | Legal counsel & Bob's active delegatee (quorum decider)             |
-| **Acme Corp** | Eric Engineer (`engineer@acme.com`) | `REQUESTER`    | Submits capex requests with structured routing parameters           |
-| **Globex**    | Greg Admin (`admin@globex.com`)     | `TENANT_ADMIN` | Demonstrates complete multi-tenant physical isolation               |
+> These are **public sandbox demo accounts** intended for exploring the live demo. Do not store sensitive data in the demo workspace.
+
+| Tenant (`tenantSlug`)       | Name & Email                         | Role           | Function in Demo                                                    |
+| :-------------------------- | :----------------------------------- | :------------- | :------------------------------------------------------------------ |
+| **Acme Corp** (`acme-corp`) | Alice Vance (`admin@acme.com`)       | `TENANT_ADMIN` | Tenant administration, workflow authoring, final approval authority |
+| **Acme Corp** (`acme-corp`) | Bob Finance (`finance@acme.com`)     | `APPROVER`     | CFO approver with active Out-of-Office delegation                   |
+| **Acme Corp** (`acme-corp`) | Linda Legal (`legal@acme.com`)       | `APPROVER`     | General counsel & Bob's active delegatee (quorum decider)           |
+| **Acme Corp** (`acme-corp`) | Charlie Dev (`engineer@acme.com`)    | `REQUESTER`    | Submits capex requests with structured routing parameters           |
+| **Globex** (`globex-ind`)   | David Mercer (`admin@globex.com`)    | `TENANT_ADMIN` | Demonstrates complete multi-tenant physical isolation               |
+| **Globex** (`globex-ind`)   | Elena Rostova (`hr-lead@globex.com`) | `APPROVER`     | Secondary tenant HR approver                                        |
+| **Globex** (`globex-ind`)   | Frank Miller (`employee@globex.com`) | `REQUESTER`    | Secondary tenant requester                                          |
+
+To intentionally wipe and re-seed a **local development** database, run `pnpm --filter api run prisma:seed:reset`. Standard `pnpm db:seed` runs in idempotent non-destructive mode.
 
 ---
 
@@ -286,44 +294,40 @@ The seeded database includes pre-configured tenants, users, workflows, and live 
 
 #### Step 1: Out-of-Office Delegation & Context Switcher
 
-1. Navigate to [http://localhost:3000](http://localhost:3000).
-2. Click **"Acme CFO"** on the 1-click login panel.
+1. Navigate to [https://flowgate-web.vercel.app](https://flowgate-web.vercel.app).
+2. Click **"Bob Finance"** on the Instant Persona Launchpad.
 3. Observe the top notification banner:  
-   `✈️ Out-of-Office Active: Your review and approval authority is currently delegated to Linda Legal until [Date].`
+   `[ OUT-OF-OFFICE DELEGATION ACTIVE ] Sign-off authority delegated to Linda Legal until [Date].`
 4. Switch to the **Delegations** tab to inspect the active 7-day delegation, its workflow scope, and the early revocation control.
 
 #### Step 2: Live DAG Execution Graph & Quorum Voting
 
-1. Click **"Approval Requests"** in the navigation bar.
-2. Click on Demo Request 1: **"Acme Corp Cloud Infrastructure & AI Compute Cluster Expansion"** ($145,000).
-3. Click **"Live DAG"** to open `/requests/ae4d4ea3-44bf-405f-b1e6-be53e409ec1b`.
+1. Click **"Requests"** in the navigation bar.
+2. Open the seeded request: **"NVIDIA H100 AI Supercluster Acquisition (4x 8-GPU Nodes)"** ($145,000).
+3. Click **"Live DAG"** to open its execution graph page (`/requests/<id>`).
 4. Inspect the interactive **Live Execution Graph**:
    - The `TRIGGER` node and `CONDITION` node evaluated `amount > 10000` to `true`.
    - The `Fast-Track` branch is pruned and marked `SKIPPED`.
    - The parallel approval stage is `IN_REVIEW`. 1 of 2 required votes has been cast by Bob Finance.
-   - The node shows: `1 / 2 Approvals (Quorum 2 of 3)`.
-5. In the top account switcher, switch to **"Delegatee"** (`legal@acme.com`).
-6. In the **"Approval Steps & Voting"** tab, sign off with an approval comment as Linda Legal.
-7. Return to the **"Live Execution Graph"** tab:
-   - Notice the parallel stage instantly advances to `COMPLETED`.
-   - Both branches converge at the `JOIN` node (`ALL_INCOMING`).
-   - The request automatically resolves to `APPROVED`!
+   - The node shows: `1 / 2 REQ` (2-of-3 quorum).
+5. Switch context to **"Linda Legal"** (`legal@acme.com`) or **"Alice Vance"** (`admin@acme.com`).
+6. In the **"Approval Steps & Voting"** tab, sign off with an approval comment.
+7. Return to the **"Live Execution Graph"** tab to watch quorum progress and `JOIN` convergence (`ALL_INCOMING`) advance!
 
 #### Step 3: Cryptographic Audit Ledger Verification
 
-1. Switch to the **"Cryptographic Audit Chain"** tab on the same request page.
-2. Observe the continuous SHA-256 hash chain linking every action from submission to delegated sign-off.
-3. Click **"Verify Cryptographic Chain"**:
+1. Switch to the **"Cryptographic Audit Chain"** tab on the same request page (or open `/insights`).
+2. Observe the continuous SHA-256 hash chain linking every action from genesis.
+3. Click **"Verify Hash Chain"** (or **"Re-verify Ledger"** on `/insights`):
    - The backend recalculates every block's SHA-256 hash from genesis.
-   - A green **"Audit Chain Valid: Verified"** badge confirms zero record tampering.
+   - A green verified badge confirms zero record tampering.
 
 #### Step 4: Interactive Visual Workflow Builder
 
-1. Click **"Workflows"** in the top navigation bar.
-2. Click **"Visual Workflow Builder"** or navigate to `/workflows/new/builder`.
+1. Click **"Workflows"** in the top navigation bar (or visit `/workflows/templates`).
+2. Click **"Visual Workflow Builder"** to open `/workflows/new/builder`.
 3. Drag nodes (`Trigger`, `Condition`, `Parallel Approval`, `Join`, `End`) onto the interactive canvas.
-4. Connect edges between handles.
-5. Notice real-time graph validation warnings in the validation banner (e.g. cycle detection, missing triggers, unjoined parallel branches).
+4. Connect edges between handles and inspect real-time graph validation warnings (cycle detection, missing triggers, unjoined parallel branches).
 
 ---
 
@@ -341,10 +345,10 @@ pnpm lint
 # 3. Verify Prettier formatting
 pnpm format:check
 
-# 4. Run backend & frontend unit test suites (232 tests passing)
+# 4. Run backend & frontend unit test suites (258 tests passing)
 pnpm test
 
-# 5. Run end-to-end integration & concurrency test suites (135 tests passing)
+# 5. Run end-to-end integration & concurrency test suites (requires Docker Postgres + Redis)
 pnpm test:e2e
 
 # 6. Production build verification
@@ -353,10 +357,10 @@ pnpm build
 
 **Automated Test Summary:**
 
-- **Backend Unit Tests (`apps/api`)**: 212 passed in 19 test suites.
-- **Frontend Unit Tests (`apps/web`)**: 20 passed in 2 test suites.
-- **E2E & Concurrency Tests (`apps/api/test`)**: 135 passed in 11 test suites.
-- **Total Passing Tests**: **367 passed**, 0 failed.
+- **Backend Unit Tests (`apps/api`)**: 230 passed in 21 test suites.
+- **Frontend Unit Tests (`apps/web`)**: 28 passed in 3 test suites.
+- **E2E & Concurrency Tests (`apps/api/test`)**: 138 passed in 12 test suites.
+- **Total Passing Tests**: **396 passed**, 0 failed.
 
 ---
 

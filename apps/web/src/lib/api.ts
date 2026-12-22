@@ -24,7 +24,15 @@ import {
 } from '@flowgate/shared-types';
 
 const rawBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-const API_BASE = rawBase.replace(/\/api\/?$/, '').replace(/\/$/, '');
+export const API_BASE = rawBase.replace(/\/api\/?$/, '').replace(/\/$/, '');
+
+export function getApiHealthUrl(): string {
+  return `${API_BASE}/health`;
+}
+
+export function getApiDocsUrl(): string {
+  return `${API_BASE}/api/docs`;
+}
 
 export class ApiError extends Error {
   constructor(

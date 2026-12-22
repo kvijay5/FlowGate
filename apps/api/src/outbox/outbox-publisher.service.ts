@@ -37,11 +37,18 @@ export class OutboxPublisherService
     // Initial recovery sweep to claim any pending or stalled events from restarts
     this.trigger();
 
-    // Regular polling interval (every 1000ms)
+    // Regular polling interval (1s in dev/test for immediate sweeps; configurable in production)
+    const configuredInterval = Number(process.env.OUTBOX_POLL_INTERVAL_MS);
+    const defaultInterval = process.env.NODE_ENV === 'production' ? 15000 : 1000;
+    const pollIntervalMs =
+      Number.isFinite(configuredInterval) && configuredInterval >= 250
+        ? configuredInterval
+        : defaultInterval;
+
     if (process.env.DISABLE_OUTBOX_POLLER !== 'true') {
       this.timer = setInterval(() => {
         this.trigger();
-      }, 1000);
+      }, pollIntervalMs);
     }
   }
 

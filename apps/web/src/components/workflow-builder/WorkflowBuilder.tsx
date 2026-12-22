@@ -488,14 +488,14 @@ export function WorkflowBuilder({ initialWorkflow, onBack, onSaved }: WorkflowBu
   };
 
   return (
-    <div className="flex h-screen w-full flex-col bg-slate-50">
+    <div className="flex h-screen w-full flex-col bg-canvas text-fg-primary">
       {/* Top Header & Actions Bar */}
-      <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-6 shadow-xs">
+      <header className="flex h-16 items-center justify-between border-b border-line bg-surface px-6 shadow-xs">
         <div className="flex items-center space-x-4">
           {onBack && (
             <button
               onClick={onBack}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-none p-1.5 text-fg-secondary hover:bg-raised hover:text-fg-primary transition-colors"
               title="Back to Workflows"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -508,7 +508,7 @@ export function WorkflowBuilder({ initialWorkflow, onBack, onSaved }: WorkflowBu
                 type="text"
                 value={workflowName}
                 onChange={(e) => setWorkflowName(e.target.value)}
-                className="rounded-none border border-transparent bg-transparent px-2 py-0.5 text-base font-serif font-bold text-ink hover:border-border-subtle focus:border-accent focus:outline-none"
+                className="rounded-none border border-transparent bg-transparent px-2 py-0.5 text-base font-serif font-bold text-fg-primary hover:border-line focus:border-accent focus:outline-none"
                 placeholder="Workflow Name"
               />
               <span
@@ -525,7 +525,7 @@ export function WorkflowBuilder({ initialWorkflow, onBack, onSaved }: WorkflowBu
               type="text"
               value={workflowDesc}
               onChange={(e) => setWorkflowDesc(e.target.value)}
-              className="text-xs text-slate-500 hover:border-slate-200 focus:outline-none"
+              className="text-xs bg-transparent px-2 text-fg-secondary hover:border-line focus:outline-none"
               placeholder="Add optional description..."
             />
           </div>

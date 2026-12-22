@@ -379,12 +379,20 @@ export class WorkflowsService {
   }
 
   /**
-   * Activates a workflow after verifying its step configuration is valid.
+   * Activates a workflow after verifying its DAG or step configuration is valid.
    */
   async activate(tenantId: string, actorId: string, id: string) {
     const workflow = await this.findOne(tenantId, id);
-    const steps = (workflow.configuration as any)?.steps;
-    this.validateStepConfiguration(steps);
+    const config = (workflow.configuration as any) || {};
+    if (Array.isArray(config.nodes) && config.nodes.length > 0) {
+      this.graphValidator.validateDAG({
+        nodes: config.nodes,
+        edges: config.edges || [],
+        inputSchema: config.inputSchema,
+      });
+    } else {
+      this.validateStepConfiguration(config.steps);
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.workflowDefinition.update({

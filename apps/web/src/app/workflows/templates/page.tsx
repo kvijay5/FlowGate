@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { WORKFLOW_TEMPLATES, WorkflowTemplateDefinition } from '@flowgate/shared-types';
 import { TopBar } from '@/components/shell/TopBar';
@@ -9,7 +9,7 @@ import { Chip } from '@/components/ui/Chip';
 import { Card } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
 import { CommandPalette } from '@/components/command/CommandPalette';
-import { api } from '@/lib/api';
+import { api, getStoredAuth } from '@/lib/api';
 import {
   Sparkles,
   Clock,
@@ -29,6 +29,14 @@ export default function WorkflowTemplatesPage() {
   const [loadingTemplateId, setLoadingTemplateId] = useState<string | null>(null);
   const [expandedPayloadId, setExpandedPayloadId] = useState<string | null>(null);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [currentEmail, setCurrentEmail] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const auth = getStoredAuth();
+    if (auth) {
+      setCurrentEmail(auth.user.email);
+    }
+  }, []);
 
   const categories = [
     { id: 'ALL', label: 'All Templates' },
@@ -76,6 +84,7 @@ export default function WorkflowTemplatesPage() {
   return (
     <div className="min-h-screen bg-canvas text-fg font-sans transition-colors duration-200">
       <TopBar
+        currentEmail={currentEmail}
         breadcrumbs={[{ label: 'Workflows', href: '/workflows' }, { label: 'Industry Templates' }]}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />

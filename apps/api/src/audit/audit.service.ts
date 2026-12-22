@@ -227,7 +227,11 @@ export class AuditService {
     if (logs.length === 0) {
       return {
         valid: true,
+        verified: true,
         totalEntries: 0,
+        totalLogs: 0,
+        verifiedHeadSequence: 0,
+        headHash: 'GENESIS',
         details: 'No hashed audit entries found for this tenant.',
       };
     }
@@ -315,9 +319,14 @@ export class AuditService {
       }
     }
 
+    const latestLog = logs[logs.length - 1];
     return {
       valid: true,
+      verified: true,
       totalEntries: logs.length,
+      totalLogs: logs.length,
+      verifiedHeadSequence: head?.sequenceNumber ?? latestLog.sequenceNumber ?? logs.length,
+      headHash: head?.lastHash ?? latestLog.hash ?? 'GENESIS',
       details:
         'Audit chain integrity verified. Zero forks, gaps, reorderings, modifications, or deletions detected.',
     };

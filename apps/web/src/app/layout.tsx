@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Playfair_Display, JetBrains_Mono, Inter } from 'next/font/google';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
+import { ToastProvider } from '@/components/ui/Toast';
 import './globals.css';
 
 const serifFont = Playfair_Display({
@@ -50,7 +51,9 @@ export default function RootLayout({
         {/* Technical HUD Grid Background */}
         <div className="fixed inset-0 pointer-events-none z-0 bg-grid-hud opacity-60" />
         <ThemeProvider>
-          <div className="relative z-10 flex min-h-screen flex-col">{children}</div>
+          <ToastProvider>
+            <div className="relative z-10 flex min-h-screen flex-col">{children}</div>
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>

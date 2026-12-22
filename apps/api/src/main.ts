@@ -7,11 +7,34 @@ async function bootstrap() {
   const logger = new Logger('FlowGateAPI');
   const app = await NestFactory.create(AppModule);
 
-  const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3000';
-  app.enableCors({
-    origin: corsOrigin === '*' ? true : corsOrigin.split(',').map((o) => o.trim()),
-    credentials: true,
-  });
+  const expressApp = app.getHttpAdapter().getInstance();
+  expressApp.set('trust proxy', 1);
+  expressApp.disable('x-powered-by');
+
+  const rawCorsOrigin =
+    process.env.CORS_ORIGIN ||
+    (process.env.NODE_ENV === 'production'
+      ? 'https://flowgate-web.vercel.app'
+      : 'http://localhost:3000,http://127.0.0.1:3000');
+
+  if (rawCorsOrigin.trim() === '*') {
+    logger.warn(
+      'CORS_ORIGIN is set to "*"; credentials are disabled for wildcard origins. Set explicit origins in production.',
+    );
+    app.enableCors({
+      origin: '*',
+      credentials: false,
+    });
+  } else {
+    const allowedOrigins = rawCorsOrigin
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+    app.enableCors({
+      origin: allowedOrigins,
+      credentials: true,
+    });
+  }
 
   app.useGlobalPipes(
     new ValidationPipe({

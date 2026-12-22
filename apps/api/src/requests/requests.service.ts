@@ -275,10 +275,41 @@ export class RequestsService {
     } else if (query.filter === 'pending_approval') {
       where.status = 'IN_PROGRESS';
       if (userRole !== 'TENANT_ADMIN' && userRole !== 'SUPER_ADMIN') {
+        const now = new Date();
+        const activeDelegations = this.prisma.userDelegation?.findMany
+          ? await this.prisma.userDelegation.findMany({
+              where: {
+                tenantId,
+                delegateeId: userId,
+                status: 'ACTIVE',
+                startDate: { lte: now },
+                endDate: { gt: now },
+              },
+              select: { delegatorId: true },
+            })
+          : [];
+        const actionableUserIds = Array.from(
+          new Set([userId, ...activeDelegations.map((d) => d.delegatorId)]),
+        );
+
         where.steps = {
           some: {
             status: 'IN_REVIEW',
-            OR: [{ assignedToId: userId }, { assignedRole: userRole as any }],
+            OR: [
+              { assignedToId: { in: actionableUserIds } },
+              { assignedRole: userRole as any },
+              {
+                assignees: {
+                  some: {
+                    status: 'PENDING',
+                    OR: [
+                      { assignedToId: { in: actionableUserIds } },
+                      { assignedRole: userRole as any },
+                    ],
+                  },
+                },
+              },
+            ],
           },
         };
       } else {

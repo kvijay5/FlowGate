@@ -43,7 +43,14 @@ import {
   ThumbsDown,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { api, ApiError, getStoredAuth, setStoredAuth } from '../lib/api';
+import {
+  api,
+  ApiError,
+  getApiDocsUrl,
+  getApiHealthUrl,
+  getStoredAuth,
+  setStoredAuth,
+} from '../lib/api';
 import { CommandPalette } from '@/components/command/CommandPalette';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { useToast } from '@/components/ui/Toast';
@@ -204,6 +211,9 @@ export default function FlowGateApp() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
   const [launchingPersonaId, setLaunchingPersonaId] = useState<string | null>(null);
+  const [apiHealth, setApiHealth] = useState<'checking' | 'online' | 'degraded' | 'offline'>(
+    'checking',
+  );
 
   // App navigation
   const [activeTab, setActiveTab] = useState<'requests' | 'workflows' | 'delegations' | 'webhooks'>(
@@ -308,11 +318,48 @@ export default function FlowGateApp() {
     total: number;
   } | null>(null);
 
-  // Load auth on mount
+  // Load auth, ?tab= query param, and live API health on mount
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
+      if (
+        tabParam === 'requests' ||
+        tabParam === 'workflows' ||
+        tabParam === 'delegations' ||
+        tabParam === 'webhooks'
+      ) {
+        setActiveTab(tabParam);
+      }
+    }
+
+    // Check live backend health status
+    fetch(getApiHealthUrl())
+      .catch(() => fetch('/health'))
+      .then(async (res) => {
+        if (!res.ok) {
+          setApiHealth('offline');
+          return;
+        }
+        const data = await res.json().catch(() => null);
+        if (data?.status === 'ok') {
+          setApiHealth('online');
+        } else {
+          setApiHealth('degraded');
+        }
+      })
+      .catch(() => setApiHealth('offline'));
+
     const saved = getStoredAuth();
     if (saved) {
       setAuth(saved);
+      api.getProfile().catch((err: any) => {
+        if (err instanceof ApiError && err.statusCode === 401) {
+          setStoredAuth(null);
+          setAuth(null);
+          setLoginError('Your session has expired. Please sign in again.');
+        }
+      });
     }
     setAuthLoading(false);
   }, []);
@@ -357,6 +404,12 @@ export default function FlowGateApp() {
         setNewRequestWorkflowId(wfRes[0].id);
       }
     } catch (err: any) {
+      if (err instanceof ApiError && err.statusCode === 401) {
+        setStoredAuth(null);
+        setAuth(null);
+        setLoginError('Your session has expired. Please sign in again.');
+        return;
+      }
       setActionError(err.message || 'Failed to load data from server');
     } finally {
       setDataLoading(false);
@@ -821,16 +874,51 @@ export default function FlowGateApp() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <ThemeToggle />
             <a
-              href="http://localhost:4000/health"
+              href={getApiDocsUrl()}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs font-mono font-medium text-emerald-500 bg-surface border border-line px-3 py-1 rounded-none flex items-center space-x-2 hover:border-emerald-600 transition-colors"
+              className="hidden sm:flex text-xs font-mono font-medium text-fg-secondary bg-surface border border-line px-2.5 py-1 rounded-none items-center space-x-1.5 hover:border-accent hover:text-fg-primary transition-colors"
             >
-              <span className="h-1.5 w-1.5 rounded-none bg-emerald-500 animate-pulse" />
-              <span>[ API :4000 ONLINE ]</span>
+              <span>[ API DOCS ]</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <a
+              href={getApiHealthUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`text-xs font-mono font-medium bg-surface border border-line px-3 py-1 rounded-none flex items-center space-x-2 transition-colors ${
+                apiHealth === 'online'
+                  ? 'text-emerald-500 hover:border-emerald-600'
+                  : apiHealth === 'degraded'
+                    ? 'text-amber-500 hover:border-amber-600'
+                    : apiHealth === 'offline'
+                      ? 'text-rose-500 hover:border-rose-600'
+                      : 'text-fg-secondary hover:border-accent'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-none ${
+                  apiHealth === 'online'
+                    ? 'bg-emerald-500 animate-pulse'
+                    : apiHealth === 'degraded'
+                      ? 'bg-amber-500 animate-pulse'
+                      : apiHealth === 'offline'
+                        ? 'bg-rose-500'
+                        : 'bg-fg-tertiary animate-pulse'
+                }`}
+              />
+              <span>
+                {apiHealth === 'online'
+                  ? '[ API ONLINE ]'
+                  : apiHealth === 'degraded'
+                    ? '[ API DEGRADED ]'
+                    : apiHealth === 'offline'
+                      ? '[ API OFFLINE ]'
+                      : '[ CHECKING API ]'}
+              </span>
             </a>
           </div>
         </header>
@@ -2379,10 +2467,14 @@ export default function FlowGateApp() {
                             className="w-full bg-surface border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                           />
                         ) : field.type === 'STRING' &&
-                          field.allowedValues &&
-                          field.allowedValues.length > 0 ? (
+                          ((field.allowedValues && field.allowedValues.length > 0) ||
+                            (Array.isArray((field as any).options) &&
+                              (field as any).options.length > 0)) ? (
                           <select
-                            value={newRequestData[field.name] ?? field.allowedValues[0]}
+                            value={
+                              newRequestData[field.name] ??
+                              (field.allowedValues || (field as any).options)[0]
+                            }
                             onChange={(e) =>
                               setNewRequestData((prev) => ({
                                 ...prev,
@@ -2391,7 +2483,7 @@ export default function FlowGateApp() {
                             }
                             className="w-full bg-surface border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                           >
-                            {field.allowedValues.map((opt) => (
+                            {(field.allowedValues || (field as any).options).map((opt: string) => (
                               <option key={opt} value={opt}>
                                 {opt}
                               </option>

@@ -20,7 +20,7 @@ import {
 import { DEMO_PERSONAS, DemoPersona } from '@/lib/personas';
 import { useTheme } from '@/components/theme/ThemeProvider';
 import { useToast } from '@/components/ui/Toast';
-import { api } from '@/lib/api';
+import { api, getApiDocsUrl } from '@/lib/api';
 
 interface CommandPaletteProps {
   open?: boolean;
@@ -224,7 +224,7 @@ export function CommandPalette({
               </Command.Item>
 
               <Command.Item
-                onSelect={() => handleNavigate('http://localhost:4000/api/docs')}
+                onSelect={() => handleNavigate(getApiDocsUrl())}
                 className="flex items-center justify-between px-3 py-2 rounded-none border border-transparent text-fg-primary cursor-pointer hover:bg-raised hover:border-line aria-selected:bg-raised aria-selected:border-accent transition-colors"
               >
                 <div className="flex items-center gap-2.5">

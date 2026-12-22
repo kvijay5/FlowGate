@@ -7,5 +7,10 @@ dist
 coverage
 *.log
 .env
-.env.local
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+.vercel
 .DS_Store
