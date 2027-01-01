@@ -1,47 +1,35 @@
 # FlowGate
 
-> **Enterprise Multi-Tenant Approval Workflow Platform & DAG Execution Engine**  
-> _Architected for modern enterprises requiring high-assurance approval routing, parallel quorum voting, out-of-office delegation, tamper-evident SHA-256 audit ledgers, and zero-trust tenant isolation._
+FlowGate routes purchase requests to the people who need to review them. The requester can see who voted, which checks are still open, and why a request was rejected.
 
-[![Production Web](https://img.shields.io/badge/Production%20Web-flowgate--web.vercel.app-black?logo=vercel)](https://flowgate-web.vercel.app)
-[![API Swagger Docs](https://img.shields.io/badge/API%20Docs-Swagger%20OpenAPI-blue?logo=swagger)](https://flowgate-api-production.up.railway.app/api/docs)
-[![API Health](https://img.shields.io/badge/API%20Health-Passing-emerald)](https://flowgate-api-production.up.railway.app/health)
-[![CI Pipeline](https://github.com/kvijay5/FlowGate/actions/workflows/ci.yml/badge.svg)](https://github.com/kvijay5/FlowGate/actions)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.5-blue.svg)](https://www.typescriptlang.org/)
-[![NestJS](https://img.shields.io/badge/NestJS-10.0-red.svg)](https://nestjs.com/)
-[![Next.js](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black.svg)](https://nextjs.org/)
-[![Prisma](https://img.shields.io/badge/Prisma-5.22-darkblue.svg)](https://www.prisma.io/)
-[![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC.svg)](https://tailwindcss.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+**[Try the live demo](https://flowgate-web.vercel.app/)** · **[Watch the 48-second walkthrough](https://flowgate-web.vercel.app/flowgate.mp4?v=guided-48)** · [API docs](https://flowgate-api.vercel.app/api/docs) · [Local setup](#local-setup)
 
----
+## Try both outcomes
 
-## 🌐 Live Production Deployments
+Charlie needs four servers for Engineering. The $145,000 purchase needs two committee votes and clearance from Legal. Choose **Start guided demo** on the [landing page](https://flowgate-web.vercel.app/) to try each role in a private demo workspace.
 
-| Component             | Provider    | Public URL                                                                                                         | Description                                                                             |
-| :-------------------- | :---------- | :----------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
-| **Web Application**   | **Vercel**  | [https://flowgate-web.vercel.app](https://flowgate-web.vercel.app)                                                 | Next.js 14 App Router with Editorial-HUD UI, 3D WebGL Canvas, and 1-Click Persona Login |
-| **REST API & Engine** | **Railway** | [https://flowgate-api-production.up.railway.app](https://flowgate-api-production.up.railway.app)                   | NestJS 10 API with PostgreSQL & Redis plugins, auto-migrated & idempotently seeded      |
-| **OpenAPI / Swagger** | **Railway** | [https://flowgate-api-production.up.railway.app/api/docs](https://flowgate-api-production.up.railway.app/api/docs) | Interactive Swagger documentation for all 40+ endpoints                                 |
-| **Health Probe**      | **Railway** | [https://flowgate-api-production.up.railway.app/health](https://flowgate-api-production.up.railway.app/health)     | Live container and database connectivity health check                                   |
+### Approval
 
-> **Hosting note:** The backend runs on Railway's **Free Plan** (`$0/month`, `$5/month` usage credit, serverless sleep when idle) and the frontend runs on Vercel's **Hobby Plan** (`$0/month`). If the backend has been idle, the first request may take a few seconds to wake the container and database. Database seeding on startup is idempotent and non-destructive, so demo activity persists across redeployments and restarts.
+1. **Charlie** — Review the prefilled request and select **Submit for Approval**.
+2. **Alice** — Select **Switch to Alice**, then **Approve for committee** to cast the first vote.
+3. **Linda** — Select **Switch to Linda**, then **Approve for Legal** and **Approve for committee**. Linda provides legal clearance and the second vote.
+4. Select **Switch back to Charlie** to see the completed review.
 
----
+![Charlie’s request tracker shows both committee votes, legal clearance and the approved purchase](docs/screenshots/approved.png)
 
----
+### Rejection
 
-## Executive Overview
+Select **Try another scenario** and submit the new request with **Reject** selected. Cast Alice’s vote again, then switch to Linda. The signed vendor agreement is missing. Enter a reason and select **Reject for Legal**.
 
-**FlowGate** is a production-grade, multi-tenant Software-as-a-Service (SaaS) platform built to automate, orchestrate, audit, and accelerate multi-step approval workflows across enterprise departments—such as Capital Expenditure (Finance), Legal & Compliance review, Human Resources, and Engineering/DevOps deployment gates.
+Switch back to Charlie. The new request shows what to attach, and the earlier approval stays in the list.
 
-Unlike basic sequential form-approval tools, FlowGate features a **Transactional Directed Acyclic Graph (DAG) Execution Engine** with parallel branch execution, conditional AST expression evaluation, multi-party quorum policies, selective fast-forward resubmissions, out-of-office delegation authority, and an immutable **SHA-256 cryptographic audit chain** verified at the database level.
-
----
+![Charlie sees the rejected request, Linda’s instruction to attach the signed vendor agreement and the earlier approved request](docs/screenshots/rejected.png)
 
 ## System Architecture
 
-FlowGate is structured as a high-velocity TypeScript monorepo managed with `pnpm` workspaces, isolating concerns across frontend, backend REST services, and shared domain contracts.
+The Next.js frontend and NestJS API run on Vercel. FlowGate uses Neon for PostgreSQL and Upstash for Redis. The TypeScript monorepo shares domain types between the web app and API.
+
+The workflow engine tracks committee votes separately from legal review. That distinction matters in the demo because Linda acts in both roles. The engine checks the required votes and review decisions before it marks the purchase approved.
 
 ```mermaid
 graph TD
@@ -211,7 +199,7 @@ flowgate/
 
 ---
 
-## Quickstart & Local Setup Guide
+## Local setup
 
 ### 1. Prerequisites
 
@@ -265,69 +253,6 @@ pnpm dev
 
 - **Frontend Dashboard**: [http://localhost:3000](http://localhost:3000)
 - **Backend API Health Probe**: [http://localhost:4000/health](http://localhost:4000/health)
-
----
-
-## 3-Minute Guided Showcase Walkthrough
-
-The seeded database includes pre-configured tenants, users, workflows, and live DAG execution requests for immediate demonstration.
-
-### Demo Credentials (Password: `FlowGatePass123!`)
-
-> These are **public sandbox demo accounts** intended for exploring the live demo. Do not store sensitive data in the demo workspace.
-
-| Tenant (`tenantSlug`)       | Name & Email                         | Role           | Function in Demo                                                    |
-| :-------------------------- | :----------------------------------- | :------------- | :------------------------------------------------------------------ |
-| **Acme Corp** (`acme-corp`) | Alice Vance (`admin@acme.com`)       | `TENANT_ADMIN` | Tenant administration, workflow authoring, final approval authority |
-| **Acme Corp** (`acme-corp`) | Bob Finance (`finance@acme.com`)     | `APPROVER`     | CFO approver with active Out-of-Office delegation                   |
-| **Acme Corp** (`acme-corp`) | Linda Legal (`legal@acme.com`)       | `APPROVER`     | General counsel & Bob's active delegatee (quorum decider)           |
-| **Acme Corp** (`acme-corp`) | Charlie Dev (`engineer@acme.com`)    | `REQUESTER`    | Submits capex requests with structured routing parameters           |
-| **Globex** (`globex-ind`)   | David Mercer (`admin@globex.com`)    | `TENANT_ADMIN` | Demonstrates complete multi-tenant physical isolation               |
-| **Globex** (`globex-ind`)   | Elena Rostova (`hr-lead@globex.com`) | `APPROVER`     | Secondary tenant HR approver                                        |
-| **Globex** (`globex-ind`)   | Frank Miller (`employee@globex.com`) | `REQUESTER`    | Secondary tenant requester                                          |
-
-To intentionally wipe and re-seed a **local development** database, run `pnpm --filter api run prisma:seed:reset`. Standard `pnpm db:seed` runs in idempotent non-destructive mode.
-
----
-
-### Step-by-Step Walkthrough Script
-
-#### Step 1: Out-of-Office Delegation & Context Switcher
-
-1. Navigate to [https://flowgate-web.vercel.app](https://flowgate-web.vercel.app).
-2. Click **"Bob Finance"** on the Instant Persona Launchpad.
-3. Observe the top notification banner:  
-   `[ OUT-OF-OFFICE DELEGATION ACTIVE ] Sign-off authority delegated to Linda Legal until [Date].`
-4. Switch to the **Delegations** tab to inspect the active 7-day delegation, its workflow scope, and the early revocation control.
-
-#### Step 2: Live DAG Execution Graph & Quorum Voting
-
-1. Click **"Requests"** in the navigation bar.
-2. Open the seeded request: **"NVIDIA H100 AI Supercluster Acquisition (4x 8-GPU Nodes)"** ($145,000).
-3. Click **"Live DAG"** to open its execution graph page (`/requests/<id>`).
-4. Inspect the interactive **Live Execution Graph**:
-   - The `TRIGGER` node and `CONDITION` node evaluated `amount > 10000` to `true`.
-   - The `Fast-Track` branch is pruned and marked `SKIPPED`.
-   - The parallel approval stage is `IN_REVIEW`. 1 of 2 required votes has been cast by Bob Finance.
-   - The node shows: `1 / 2 REQ` (2-of-3 quorum).
-5. Switch context to **"Linda Legal"** (`legal@acme.com`) or **"Alice Vance"** (`admin@acme.com`).
-6. In the **"Approval Steps & Voting"** tab, sign off with an approval comment.
-7. Return to the **"Live Execution Graph"** tab to watch quorum progress and `JOIN` convergence (`ALL_INCOMING`) advance!
-
-#### Step 3: Cryptographic Audit Ledger Verification
-
-1. Switch to the **"Cryptographic Audit Chain"** tab on the same request page (or open `/insights`).
-2. Observe the continuous SHA-256 hash chain linking every action from genesis.
-3. Click **"Verify Hash Chain"** (or **"Re-verify Ledger"** on `/insights`):
-   - The backend recalculates every block's SHA-256 hash from genesis.
-   - A green verified badge confirms zero record tampering.
-
-#### Step 4: Interactive Visual Workflow Builder
-
-1. Click **"Workflows"** in the top navigation bar (or visit `/workflows/templates`).
-2. Click **"Visual Workflow Builder"** to open `/workflows/new/builder`.
-3. Drag nodes (`Trigger`, `Condition`, `Parallel Approval`, `Join`, `End`) onto the interactive canvas.
-4. Connect edges between handles and inspect real-time graph validation warnings (cycle detection, missing triggers, unjoined parallel branches).
 
 ---
 
