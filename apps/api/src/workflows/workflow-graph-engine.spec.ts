@@ -59,11 +59,13 @@ describe('WorkflowGraphEngineService (Unit)', () => {
         updateMany: jest.fn(),
       },
       workflowNodeExecution: {
+        createMany: jest.fn(),
         create: jest.fn(),
         updateMany: jest.fn(),
         findFirst: jest.fn(),
       },
       workflowBranchExecution: {
+        createMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
@@ -145,6 +147,24 @@ describe('WorkflowGraphEngineService (Unit)', () => {
         requestData: { amount: 5000 },
       });
 
+      expect(mockPrisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        timeout: 20000,
+      });
+      expect(mockPrisma.workflowNodeExecution.createMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.workflowNodeExecution.createMany.mock.calls[0][0].data).toEqual([
+        expect.objectContaining({
+          nodeId: 'trig',
+          status: 'COMPLETED',
+          approvalRequestId: requestId,
+        }),
+        expect.objectContaining({ nodeId: 'step1', status: 'PENDING' }),
+        expect.objectContaining({ nodeId: 'end', status: 'PENDING' }),
+      ]);
+      expect(mockPrisma.workflowBranchExecution.createMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.workflowBranchExecution.createMany.mock.calls[0][0].data).toEqual([
+        expect.objectContaining({ branchKey: 'e1', status: 'ACTIVE' }),
+        expect.objectContaining({ branchKey: 'e2', status: 'NOT_EVALUATED' }),
+      ]);
       expect(mockPrisma.approvalRequest.create).toHaveBeenCalled();
       expect(mockAudit.log).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'REQUEST_CREATED' }),

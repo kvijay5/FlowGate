@@ -51,6 +51,12 @@ export class WorkflowGraphEngineService {
     private readonly delegationService: DelegationService,
   ) {}
 
+  // Graph traversal persists several steps, audit records and outbox events atomically.
+  // Keep a bounded deadline for these writes without extending unrelated transactions.
+  private runGraphTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(work, { timeout: 20000 });
+  }
+
   /**
    * Initializes and submits an approval request backed by a DAG workflow definition.
    * Validates payload against trigger schema, creates immutable snapshot, and initiates traversal.
@@ -93,7 +99,7 @@ export class WorkflowGraphEngineService {
     }
 
     // 4. Execute creation and initial traversal inside transaction
-    return this.prisma.$transaction(async (tx) => {
+    return this.runGraphTransaction(async (tx) => {
       const triggerNode = validatedGraph.triggerNode;
 
       const request = await tx.approvalRequest.create({
@@ -112,39 +118,38 @@ export class WorkflowGraphEngineService {
         },
       });
 
-      // Initialize all Node Execution rows for Round 1
-      for (const node of validatedGraph.nodes) {
-        const isTrigger = node.id === triggerNode.id;
-        await tx.workflowNodeExecution.create({
-          data: {
+      // Batch round initialization to avoid a network round trip for every node and edge.
+      const startedAt = new Date();
+      await tx.workflowNodeExecution.createMany({
+        data: validatedGraph.nodes.map((node): Prisma.WorkflowNodeExecutionCreateManyInput => {
+          const isTrigger = node.id === triggerNode.id;
+          return {
             tenantId,
             approvalRequestId: request.id,
             reviewRound: 1,
             nodeId: node.id,
             nodeType: node.type,
             status: isTrigger ? 'COMPLETED' : 'PENDING',
-            activatedAt: isTrigger ? new Date() : null,
-            completedAt: isTrigger ? new Date() : null,
-          },
-        });
-      }
-
-      // Initialize all Branch Execution rows for Round 1
-      for (const edge of validatedGraph.edges) {
-        const isTriggerOutgoing = edge.sourceNodeId === triggerNode.id;
-        await tx.workflowBranchExecution.create({
-          data: {
+            activatedAt: isTrigger ? startedAt : null,
+            completedAt: isTrigger ? startedAt : null,
+          };
+        }),
+      });
+      await tx.workflowBranchExecution.createMany({
+        data: validatedGraph.edges.map((edge): Prisma.WorkflowBranchExecutionCreateManyInput => {
+          const active = edge.sourceNodeId === triggerNode.id;
+          return {
             tenantId,
             approvalRequestId: request.id,
             reviewRound: 1,
             branchKey: edge.id,
             sourceNodeId: edge.sourceNodeId,
             targetNodeId: edge.targetNodeId,
-            status: isTriggerOutgoing ? 'ACTIVE' : 'NOT_EVALUATED',
-            activatedAt: isTriggerOutgoing ? new Date() : null,
-          },
-        });
-      }
+            status: active ? 'ACTIVE' : 'NOT_EVALUATED',
+            activatedAt: active ? startedAt : null,
+          };
+        }),
+      });
 
       // Record Audit Log
       await this.auditService.log(
@@ -245,7 +250,7 @@ export class WorkflowGraphEngineService {
     stepId: string,
     dto: SubmitGraphActionDto,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.runGraphTransaction(async (tx) => {
       // 1. Acquire row locks via FOR UPDATE
       await tx.$queryRaw`
         SELECT id FROM approval_requests WHERE id = ${requestId}::uuid FOR UPDATE;
@@ -615,7 +620,7 @@ export class WorkflowGraphEngineService {
     requestId: string,
     dto: ResubmitGraphDto,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.runGraphTransaction(async (tx) => {
       // 1. Acquire row lock
       const request = await tx.approvalRequest.findUnique({
         where: { id: requestId },
