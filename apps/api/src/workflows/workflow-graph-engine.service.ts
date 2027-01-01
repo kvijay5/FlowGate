@@ -219,22 +219,10 @@ export class WorkflowGraphEngineService {
       // Advance execution from TRIGGER's active outgoing edges
       await this.advanceExecution(tenantId, request.id, 1, validatedGraph, tx);
 
-      // Return fully hydrated request
+      // The API hydrates the full response once, after the transaction commits.
       return tx.approvalRequest.findUnique({
         where: { id: request.id },
-        include: {
-          steps: {
-            where: { reviewRound: 1 },
-            include: { assignees: true },
-            orderBy: { stepOrder: 'asc' },
-          },
-          nodeExecutions: {
-            where: { reviewRound: 1 },
-          },
-          branchExecutions: {
-            where: { reviewRound: 1 },
-          },
-        },
+        select: { id: true, status: true, currentReviewRound: true },
       });
     });
   }
@@ -958,16 +946,15 @@ export class WorkflowGraphEngineService {
       },
     });
 
-    // 4. Create ApprovalStepAssignee rows
-    for (const u of distinctUsers) {
-      await tx.approvalStepAssignee.create({
-        data: {
+    if (distinctUsers.length) {
+      await tx.approvalStepAssignee.createMany({
+        data: distinctUsers.map((user) => ({
           tenantId,
           stepId: step.id,
-          assignedToId: u.id,
-          assignedRole: u.role as any,
-          status: 'PENDING',
-        },
+          assignedToId: user.id,
+          assignedRole: user.role,
+          status: 'PENDING' as const,
+        })),
       });
     }
 
@@ -1476,46 +1463,22 @@ export class WorkflowGraphEngineService {
     tenantId: string,
     node: WorkflowNode,
     tx: Prisma.TransactionClient,
-  ): Promise<Array<{ id: string; role: string }>> {
+  ) {
     const config = node.config || {};
-    const assignees = config.assignees || [];
-    const userMap = new Map<string, { id: string; role: string }>();
-
-    // Single step direct assignees
-    if (config.userId) {
-      const u = await tx.user.findFirst({
-        where: { id: config.userId, tenantId, status: 'ACTIVE' },
-      });
-      if (u) userMap.set(u.id, { id: u.id, role: u.role });
+    const selectors: Prisma.UserWhereInput[] = [];
+    if (config.userId) selectors.push({ id: config.userId });
+    if (config.role) selectors.push({ role: config.role as Prisma.UserWhereInput['role'] });
+    for (const assignee of config.assignees || []) {
+      if (assignee.userId) selectors.push({ id: assignee.userId });
+      else if (assignee.role)
+        selectors.push({ role: assignee.role as Prisma.UserWhereInput['role'] });
     }
-
-    if (config.role) {
-      const users = await tx.user.findMany({
-        where: { tenantId, role: config.role as any, status: 'ACTIVE' },
-      });
-      for (const u of users) {
-        userMap.set(u.id, { id: u.id, role: u.role });
-      }
-    }
-
-    // Parallel step assignees list
-    for (const a of assignees) {
-      if (a.userId) {
-        const u = await tx.user.findFirst({
-          where: { id: a.userId, tenantId, status: 'ACTIVE' },
-        });
-        if (u) userMap.set(u.id, { id: u.id, role: u.role });
-      } else if (a.role) {
-        const users = await tx.user.findMany({
-          where: { tenantId, role: a.role as any, status: 'ACTIVE' },
-        });
-        for (const u of users) {
-          userMap.set(u.id, { id: u.id, role: u.role });
-        }
-      }
-    }
-
-    return Array.from(userMap.values());
+    if (!selectors.length) return [];
+    // A matching user appears only once, even when both their role and ID match.
+    return tx.user.findMany({
+      where: { tenantId, status: 'ACTIVE', OR: selectors },
+      select: { id: true, role: true },
+    });
   }
 
   private async resolveVoterAuthorization(

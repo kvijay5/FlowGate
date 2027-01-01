@@ -54,6 +54,7 @@ describe('WorkflowGraphEngineService (Unit)', () => {
         count: jest.fn().mockResolvedValue(0),
       },
       approvalStepAssignee: {
+        createMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
@@ -127,7 +128,7 @@ describe('WorkflowGraphEngineService (Unit)', () => {
         currentReviewRound: 1,
       });
 
-      mockPrisma.user.findFirst.mockResolvedValue({ id: 'u1', role: 'APPROVER' });
+      mockPrisma.user.findMany.mockResolvedValue([{ id: 'u1', role: 'APPROVER' }]);
       mockPrisma.approvalStep.create.mockResolvedValue({ id: 'step-rec-1' });
 
       // First call to findMany for active branches returns e1
@@ -165,6 +166,13 @@ describe('WorkflowGraphEngineService (Unit)', () => {
         expect.objectContaining({ branchKey: 'e1', status: 'ACTIVE' }),
         expect.objectContaining({ branchKey: 'e2', status: 'NOT_EVALUATED' }),
       ]);
+      expect(mockPrisma.user.findMany).toHaveBeenCalledWith({
+        where: { tenantId, status: 'ACTIVE', OR: [{ id: 'u1' }] },
+        select: { id: true, role: true },
+      });
+      expect(mockPrisma.approvalStepAssignee.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ tenantId, assignedToId: 'u1', status: 'PENDING' })],
+      });
       expect(mockPrisma.approvalRequest.create).toHaveBeenCalled();
       expect(mockAudit.log).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'REQUEST_CREATED' }),
