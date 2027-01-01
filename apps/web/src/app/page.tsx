@@ -1191,7 +1191,7 @@ export default function FlowGateApp() {
                 }}
               >
                 <span>
-                  <Play size={19} fill="currentColor" /> Watch the demo <time>1:12</time>
+                  <Play size={19} fill="currentColor" /> Watch the demo <time>0:48</time>
                 </span>
               </button>
             </div>
@@ -1204,60 +1204,50 @@ export default function FlowGateApp() {
         </section>
         <dialog
           ref={tour}
-          aria-label="How to submit a purchase request"
+          aria-label="How to approve or reject a purchase request"
           onClose={() => player.current?.pause()}
         >
           <button aria-label="Close video" onClick={() => tour.current?.close()}>
             <X />
           </button>
           <video
-            aria-label="How to submit, approve and track a purchase request in FlowGate"
+            aria-label="Guided demo showing approval and rejection in FlowGate"
             ref={player}
             playsInline
             muted
             controls
             preload="none"
-            poster="/tutorial-cover.jpg"
-            src="/flowgate.mp4?v=dashboard-2"
+            poster="/tutorial-cover.jpg?v=guided-48"
+            src="/flowgate.mp4?v=guided-48"
           />
-          <div className="px-4 py-3 text-sm">
-            Choose <b>Explore freely</b> to follow the video, or <b>Start guided demo</b> to open
-            the filled request.
-          </div>
           <details>
-            <summary>How to submit and approve a request</summary>
+            <summary>Follow both scenarios step by step</summary>
             <ol className="mt-4 list-decimal space-y-2 pl-5">
               <li>
-                Click <b>Explore freely</b> and choose <b>Charlie Dev</b>.
-              </li>
-              <li>
-                Click <b>New Request</b> and select the workflow that starts with “Enterprise
-                Capital Expenditure”.
-              </li>
-              <li>
-                Click <b>Use the $145,000 server example</b> to fill in the form.
-              </li>
-              <li>
-                Check the amount, department and reason. For this example, leave vendor risk at LOW.
-              </li>
-              <li>
-                Click <b>Submit for Approval</b>. Look for the confirmation at the top of the
-                dashboard.
-              </li>
-              <li>
-                Open <b>My requests</b>. “In progress” means the purchase is still under review.
-                This example needs two committee votes and approval from Legal.
+                Choose <b>Start guided demo</b>. As Charlie, review the $145,000 request for four
+                servers and select <b>Submit for Approval</b>.
               </li>
               <li>
                 Choose <b>Switch to Alice</b>, then <b>Approve for committee</b> to cast the first
                 vote.
               </li>
               <li>
-                Choose <b>Switch to Linda</b>. Click <b>Approve for Legal</b>, then{' '}
-                <b>Approve for committee</b> for the second vote.
+                Choose <b>Switch to Linda</b>. Select <b>Approve for Legal</b>, then{' '}
+                <b>Approve for committee</b> to cast the second vote.
               </li>
               <li>
-                Choose <b>Switch back to Charlie</b>. Look for <b>Approved</b> in My requests.
+                Choose <b>Switch back to Charlie</b> to see <b>Approved</b>.
+              </li>
+              <li>
+                Choose <b>Try another scenario</b>. With <b>Reject</b> selected, submit the new
+                request. Switch to Alice and approve for the committee again.
+              </li>
+              <li>
+                Switch to Linda. Enter “Please attach the signed vendor agreement.” and select{' '}
+                <b>Reject for Legal</b>.
+              </li>
+              <li>
+                Switch back to Charlie to see <b>Rejected</b> and read Linda’s reason.
               </li>
             </ol>
           </details>
