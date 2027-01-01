@@ -433,7 +433,7 @@ export class WorkflowGraphEngineService {
           where: { id: step.id },
           data: {
             status: 'REJECTED',
-            comments: rejectionReason,
+            comments: dto.comments?.trim() || rejectionReason,
           },
         });
 

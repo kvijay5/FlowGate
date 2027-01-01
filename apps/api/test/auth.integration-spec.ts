@@ -35,6 +35,22 @@ describe('Authentication & RBAC Lifecycle (Integration)', () => {
   });
 
   describe('POST /api/v1/auth/login', () => {
+    it('keeps demo roles together, separates visitors and refuses direct login by workspace slug', async () => {
+      const login = (password: string, email: string, tenantSlug = 'demo-acme-corp') =>
+        request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ tenantSlug, email, password });
+      const key = 'a'.repeat(64);
+      const charlie = await login(key, 'engineer@acme.com').expect(200);
+      const alice = await login(key, 'admin@acme.com').expect(200);
+      const other = await login('b'.repeat(64), 'engineer@acme.com').expect(200);
+      expect(alice.body.tenant.id).toBe(charlie.body.tenant.id);
+      expect(other.body.tenant.id).not.toBe(charlie.body.tenant.id);
+      expect(JSON.stringify(charlie.body)).not.toContain(key);
+      await login(key, 'admin@acme.com', charlie.body.tenant.slug).expect(401);
+      await login(key, 'admin@globex.com').expect(401);
+      await login('invalid', 'admin@acme.com').expect(401);
+    });
     it('should successfully authenticate an Acme admin and return JWT access token', async () => {
       const response = await request(app.getHttpServer())
         .post('/api/v1/auth/login')

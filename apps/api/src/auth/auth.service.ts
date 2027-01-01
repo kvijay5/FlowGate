@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { purchaseTemplate } from './purchase-template';
 import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
@@ -21,15 +23,14 @@ export class AuthService {
   async login(dto: LoginDto): Promise<AuthResponse> {
     const genericErrorMessage = 'Invalid credentials';
 
-    // 1. Resolve tenant by slug
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { slug: dto.tenantSlug.toLowerCase().trim() },
-    });
-
-    if (!tenant || tenant.status !== 'ACTIVE') {
-      // Do not reveal whether tenant exists or is inactive
-      throw new UnauthorizedException(genericErrorMessage);
-    }
+    const slug = dto.tenantSlug.toLowerCase().trim();
+    const demo = slug === 'demo-acme-corp' || slug === 'demo-globex-ind';
+    // Only the browser holds the 256-bit workspace credential. Its digest is not a login.
+    if (slug.startsWith('visit-')) throw new UnauthorizedException(genericErrorMessage);
+    const tenant = demo
+      ? await this.workspace(slug, dto.email, dto.password)
+      : await this.prisma.tenant.findUnique({ where: { slug } });
+    if (!tenant || tenant.status !== 'ACTIVE') throw new UnauthorizedException(genericErrorMessage);
 
     // 2. Resolve user within the tenant by email
     const user = await this.prisma.user.findUnique({
@@ -47,7 +48,7 @@ export class AuthService {
     }
 
     // 3. Verify password hash using bcrypt
-    const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
+    const isPasswordValid = demo || (await bcrypt.compare(dto.password, user.passwordHash));
     if (!isPasswordValid) {
       throw new UnauthorizedException(genericErrorMessage);
     }
@@ -82,6 +83,65 @@ export class AuthService {
         createdAt: tenant.createdAt.toISOString(),
       },
     };
+  }
+
+  private async workspace(org: string, email: string, key: string) {
+    const acme = org === 'demo-acme-corp';
+    const roles = acme
+      ? ([
+          ['Alice Vance', 'admin@acme.com', 'TENANT_ADMIN'],
+          ['Bob Finance', 'finance@acme.com', 'APPROVER'],
+          ['Linda Legal', 'legal@acme.com', 'APPROVER'],
+          ['Charlie Dev', 'engineer@acme.com', 'REQUESTER'],
+        ] as const)
+      : ([['David Mercer', 'admin@globex.com', 'TENANT_ADMIN']] as const);
+    if (!/^[0-9a-f]{64}$/.test(key) || !roles.some((r) => r[1] === email))
+      throw new UnauthorizedException('Invalid credentials');
+    const slug = 'visit-' + org.slice(5) + '-' + createHash('sha256').update(key).digest('hex');
+    const existing = await this.prisma.tenant.findUnique({ where: { slug } });
+    if (existing) return existing;
+    const users = roles.map(([name, email, role]) => ({
+      id: randomUUID(),
+      name,
+      email,
+      role,
+      passwordHash: '!',
+    }));
+    const configuration = acme
+      ? (() => {
+          const { flagNodes, flagEdges, flagSchema } = purchaseTemplate(
+            users[0],
+            users[1],
+            users[2],
+          );
+          return {
+            nodes: flagNodes,
+            edges: flagEdges,
+            inputSchema: flagSchema,
+            triggerNode: flagNodes[0],
+          };
+        })()
+      : {
+          steps: [
+            { stepOrder: 1, name: 'Management review', assigneeType: 'ROLE', role: 'TENANT_ADMIN' },
+          ],
+        };
+    return this.prisma.tenant.upsert({
+      where: { slug },
+      update: {},
+      create: {
+        slug,
+        name: acme ? 'Acme Corporation' : 'Globex Industries',
+        users: { create: users },
+        workflowDefinitions: {
+          create: {
+            name: acme ? 'Enterprise Capital Purchase' : 'Office purchase',
+            status: 'ACTIVE',
+            configuration,
+          },
+        },
+      },
+    });
   }
 
   /**

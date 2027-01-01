@@ -256,7 +256,10 @@ describe('WorkflowGraphEngineService (Unit)', () => {
       expect(result.requestStatus).toBe('REJECTED');
       expect(mockPrisma.approvalStep.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ status: 'REJECTED' }),
+          data: expect.objectContaining({
+            status: 'REJECTED',
+            comments: 'Security audit concerns',
+          }),
         }),
       );
       // Sibling assignees marked SKIPPED
