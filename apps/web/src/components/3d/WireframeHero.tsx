@@ -120,7 +120,11 @@ function checkWebGL2Support(): boolean {
 // PURE THREE.JS CANVAS RENDERER
 // Direct WebGL2 rendering with zero React reconciler dependencies
 // =============================================================================
-function PureThreeWireframe({ isDark }: { isDark: boolean }) {
+function PureThreeWireframe({ isDark, paused }: { isDark: boolean; paused: boolean }) {
+  const pausedRef = useRef(paused);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -139,7 +143,7 @@ function PureThreeWireframe({ isDark }: { isDark: boolean }) {
     const materials: THREE.Material[] = [];
 
     try {
-      const gl = canvas.getContext('webgl2');
+      const gl = canvas.getContext('webgl2', { alpha: true, antialias: true });
       if (!gl) {
         return;
       }
@@ -245,6 +249,7 @@ function PureThreeWireframe({ isDark }: { isDark: boolean }) {
             camera.aspect = cr.width / cr.height;
             camera.updateProjectionMatrix();
             renderer.setSize(cr.width, cr.height);
+            drawn = false;
           }
         }
       });
@@ -252,8 +257,14 @@ function PureThreeWireframe({ isDark }: { isDark: boolean }) {
 
       // Animation Loop
       let lastTime = performance.now();
+      let drawn = false;
       const render = (time: number) => {
-        const delta = Math.min((time - lastTime) / 1000, 0.1);
+        if (pausedRef.current && drawn) {
+          animId = requestAnimationFrame(render);
+          return;
+        }
+        drawn = true;
+        const delta = pausedRef.current ? 0 : Math.min((time - lastTime) / 1000, 0.1);
         lastTime = time;
 
         // Rotation
@@ -266,8 +277,8 @@ function PureThreeWireframe({ isDark }: { isDark: boolean }) {
         points.rotation.y += delta * 0.08;
 
         // Smooth mouse parallax damping
-        mouseX += (targetRotX - mouseX) * 0.05;
-        mouseY += (targetRotY - mouseY) * 0.05;
+        if (!pausedRef.current) mouseX += (targetRotX - mouseX) * 0.05;
+        if (!pausedRef.current) mouseY += (targetRotY - mouseY) * 0.05;
         rootGroup.rotation.x = mouseX;
         rootGroup.rotation.y = mouseY;
 
@@ -291,7 +302,7 @@ function PureThreeWireframe({ isDark }: { isDark: boolean }) {
 
         if (renderer) {
           renderer.dispose();
-          renderer.forceContextLoss();
+          // React reuses this canvas when the theme changes.
         }
       };
     } catch (e) {
@@ -312,7 +323,7 @@ function PureThreeWireframe({ isDark }: { isDark: boolean }) {
 // =============================================================================
 // MAIN EXPORTED COMPONENT
 // =============================================================================
-export function WireframeHero() {
+export function WireframeHero({ paused = false }: { paused?: boolean }) {
   const [mounted, setMounted] = useState(false);
   const [hasWebGL, setHasWebGL] = useState(false);
   const { resolvedTheme } = useTheme();
@@ -338,7 +349,11 @@ export function WireframeHero() {
         <div className="absolute inset-0 bg-gradient-to-t from-canvas via-transparent to-transparent z-10" />
         <div className="absolute inset-0 bg-gradient-to-r from-canvas via-transparent to-canvas z-10" />
 
-        {hasWebGL ? <PureThreeWireframe isDark={isDark} /> : <BrutalistFallbackWireframe />}
+        {hasWebGL ? (
+          <PureThreeWireframe isDark={isDark} paused={paused} />
+        ) : (
+          <BrutalistFallbackWireframe />
+        )}
       </div>
     </HeroErrorBoundary>
   );

@@ -2,47 +2,37 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
+  Play,
   ShieldCheck,
   GitBranch,
-  Layers,
   ArrowRight,
   CheckCircle2,
-  XCircle,
   AlertCircle,
   Clock,
   Plus,
   RefreshCw,
   LogOut,
   User as UserIcon,
-  Building,
   FileText,
-  MessageSquare,
   Check,
   X,
-  History,
-  Lock,
   ExternalLink,
   Activity,
-  Radio,
   Zap,
   Copy,
-  RotateCcw,
   Bell,
-  Send,
-  Terminal,
   UserCheck,
   Plane,
-  Calendar,
   Search,
   Sparkles,
   ChevronRight,
   Filter,
-  TrendingUp,
-  Eye,
   ThumbsUp,
   ThumbsDown,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import { PurchaseGuide } from './PurchaseGuide';
+import styles from './landing.module.css';
 import {
   api,
   ApiError,
@@ -55,13 +45,6 @@ import { CommandPalette } from '@/components/command/CommandPalette';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { useToast } from '@/components/ui/Toast';
 
-const WireframeHero = dynamic(
-  () => import('@/components/3d/WireframeHero').then((m) => m.WireframeHero),
-  {
-    ssr: false,
-    loading: () => <div className="w-full h-full bg-canvas/20" />,
-  },
-);
 import {
   AuthResponse,
   WorkflowDefinitionSummary,
@@ -74,13 +57,46 @@ import {
   TenantQueueHealthStatus,
   NotificationLogSummary,
   UserDelegationSummary,
-  CreateDelegationDto,
   InputSchema,
 } from '@flowgate/shared-types';
 
 // =============================================================================
 // DEMO PERSONAS CONFIGURATION (Instant 1-Click Launchpad)
 // =============================================================================
+const WireframeHero = dynamic(
+  () => import('@/components/3d/WireframeHero').then((m) => m.WireframeHero),
+  { ssr: false },
+);
+const headline = 'Every approval, in plain sight.';
+
+function HeroArt() {
+  const [reduced, setReduced] = useState(true);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return (
+    <div className={styles.art}>
+      {reduced ? (
+        <div className={styles.still} role="img" aria-label="Example purchase approval workflow" />
+      ) : (
+        <>
+          <div aria-hidden="true" className={styles.wire}>
+            <WireframeHero paused={paused} />
+          </div>
+          <button aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+            {paused ? 'Resume motion' : 'Pause motion'}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 interface DemoPersona {
   id: string;
   name: string;
@@ -109,7 +125,7 @@ const DEMO_PERSONAS: DemoPersona[] = [
     title: 'Acme Administrator',
     badge: 'TENANT_ADMIN',
     badgeColor: 'bg-surface text-fg-primary border border-line',
-    avatar: '⚡',
+    avatar: 'AV',
     gradient: 'border border-line bg-raised',
     borderHover: 'hover:border-accent hover:bg-raised',
     description:
@@ -131,7 +147,7 @@ const DEMO_PERSONAS: DemoPersona[] = [
     title: 'Chief Financial Officer',
     badge: 'APPROVER (DELEGATOR)',
     badgeColor: 'bg-surface text-fg-primary border border-line',
-    avatar: '💼',
+    avatar: 'BF',
     gradient: 'border border-line bg-raised',
     borderHover: 'hover:border-accent hover:bg-raised',
     description:
@@ -148,7 +164,7 @@ const DEMO_PERSONAS: DemoPersona[] = [
     title: 'General Counsel & Delegatee',
     badge: 'DELEGATEE / APPROVER',
     badgeColor: 'bg-surface text-fg-primary border border-line',
-    avatar: '⚖️',
+    avatar: 'LL',
     gradient: 'border border-line bg-raised',
     borderHover: 'hover:border-accent hover:bg-raised',
     description:
@@ -169,7 +185,7 @@ const DEMO_PERSONAS: DemoPersona[] = [
     title: 'Principal AI Engineer',
     badge: 'REQUESTER',
     badgeColor: 'bg-surface text-fg-primary border border-line',
-    avatar: '🚀',
+    avatar: 'CD',
     gradient: 'border border-line bg-raised',
     borderHover: 'hover:border-accent hover:bg-raised',
     description:
@@ -190,7 +206,7 @@ const DEMO_PERSONAS: DemoPersona[] = [
     title: 'Globex Administrator',
     badge: 'ISOLATED REALM',
     badgeColor: 'bg-surface text-accent border border-accent/40',
-    avatar: '🌐',
+    avatar: 'DM',
     gradient: 'border border-accent/30 bg-raised',
     borderHover: 'hover:border-accent hover:bg-raised',
     description:
@@ -264,7 +280,6 @@ export default function FlowGateApp() {
 
   // Audit chain verification status
   const [verifyingChain, setVerifyingChain] = useState(false);
-  const [auditChainVerified, setAuditChainVerified] = useState<boolean | null>(null);
 
   // Create Workflow Modal
   const [showCreateWorkflowModal, setShowCreateWorkflowModal] = useState(false);
@@ -353,6 +368,13 @@ export default function FlowGateApp() {
     const saved = getStoredAuth();
     if (saved) {
       setAuth(saved);
+      if (
+        saved.tenant.slug === 'acme-corp' &&
+        DEMO_PERSONAS.some((p) => p.email === saved.user.email)
+      ) {
+        if (saved.user.role === 'REQUESTER') setRequestFilter('mine');
+        setGuidedId(sessionStorage.getItem('flowgate-demo-request'));
+      }
       api.getProfile().catch((err: any) => {
         if (err instanceof ApiError && err.statusCode === 401) {
           setStoredAuth(null);
@@ -364,9 +386,19 @@ export default function FlowGateApp() {
     setAuthLoading(false);
   }, []);
 
+  const [guidedId, setGuidedId] = useState<string | null>(null);
+  const [guided, setGuided] = useState<ApprovalRequestDetail | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const loadNumber = React.useRef(0);
+  useEffect(() => {
+    if (authLoading) return;
+    if (auth && guidedId) sessionStorage.setItem('flowgate-demo-request', guidedId);
+    else sessionStorage.removeItem('flowgate-demo-request');
+  }, [authLoading, auth, guidedId]);
   // Fetch data when tab or filter changes
   const fetchData = useCallback(async () => {
     if (!auth) return;
+    const load = ++loadNumber.current;
     setDataLoading(true);
     setActionError(null);
     try {
@@ -386,7 +418,13 @@ export default function FlowGateApp() {
         promises.push(api.getNotificationStats().catch(() => null));
       }
       const [reqRes, wfRes, delegRes, qHealth, whList, nStats] = await Promise.all(promises);
+      if (load !== loadNumber.current) return;
       setRequests(reqRes.data);
+      if (guidedId && auth.tenant.slug === 'acme-corp') {
+        const detail = await api.getRequest(guidedId).catch(() => null);
+        if (load !== loadNumber.current) return;
+        setGuided(detail?.requesterEmail === 'engineer@acme.com' ? detail : null);
+      }
       setWorkflows(wfRes);
       if (delegRes) setDelegations(delegRes);
       if (isAdmin) {
@@ -404,6 +442,7 @@ export default function FlowGateApp() {
         setNewRequestWorkflowId(wfRes[0].id);
       }
     } catch (err: any) {
+      if (load !== loadNumber.current) return;
       if (err instanceof ApiError && err.statusCode === 401) {
         setStoredAuth(null);
         setAuth(null);
@@ -412,9 +451,9 @@ export default function FlowGateApp() {
       }
       setActionError(err.message || 'Failed to load data from server');
     } finally {
-      setDataLoading(false);
+      if (load === loadNumber.current) setDataLoading(false);
     }
-  }, [auth, requestFilter, searchQuery, newRequestWorkflowId]);
+  }, [auth, requestFilter, searchQuery, newRequestWorkflowId, guidedId]);
 
   useEffect(() => {
     if (auth) {
@@ -513,10 +552,25 @@ export default function FlowGateApp() {
     setLoginError(null);
     try {
       const res = await api.login(persona.tenantSlug, persona.email, DEFAULT_DEV_PASSWORD);
+      ++loadNumber.current;
+      setSelectedRequestId(null);
+      setActionComments('');
+      setSearchQuery('');
+      setActiveTab('requests');
+      setRequestFilter(persona.role === 'REQUESTER' ? 'mine' : 'pending_approval');
+      setRequests([]);
+      setDelegations([]);
+      setWorkflows([]);
+      setNewRequestWorkflowId('');
+      setGuided(null);
+      if (persona.tenantSlug !== auth?.tenant.slug) setGuidedId(null);
       setAuth(res);
-      setActionSuccess(`Instant launch successful: ${res.user.name} (${persona.title})`);
+      setActionSuccess(null);
+      window.scrollTo(0, 0);
     } catch (err: any) {
-      setLoginError(`Failed to authenticate as ${persona.name}: ${err.message || 'Server error'}`);
+      const message = err.message || 'Could not switch roles. Please try again.';
+      if (auth) setActionError(message);
+      else setLoginError(message);
     } finally {
       setLaunchingPersonaId(null);
     }
@@ -524,6 +578,9 @@ export default function FlowGateApp() {
 
   const handleLogout = () => {
     api.logout();
+    ++loadNumber.current;
+    setGuided(null);
+    setGuidedId(null);
     setAuth(null);
     setSelectedRequestId(null);
     setSelectedRequestDetail(null);
@@ -535,23 +592,36 @@ export default function FlowGateApp() {
   const handleAction = async (
     action: 'APPROVE' | 'REJECT' | 'REQUEST_CHANGES',
     requestId?: string,
+    stepId?: string,
   ) => {
     const targetId = requestId || selectedRequestId;
     if (!targetId) return;
     setIsExecutingAction(true);
     setActionError(null);
     try {
-      const updated = await api.submitAction(targetId, action, actionComments);
+      const updated = await api.submitAction(
+        targetId,
+        action,
+        requestId ? undefined : actionComments,
+        stepId,
+      );
       if (selectedRequestId === targetId) {
         setSelectedRequestDetail(updated);
       }
       setActionComments('');
-      setActionSuccess(`Successfully submitted ${action.toLowerCase()} decision`);
+      if (updated.id === guidedId) setGuided(updated);
+      setActionSuccess(
+        updated.status === 'APPROVED'
+          ? 'Request approved.'
+          : action === 'APPROVE'
+            ? 'Decision recorded. More reviews are needed.'
+            : 'Decision recorded.',
+      );
 
       if (action === 'APPROVE') {
         showToast({
           title: 'Approval Recorded',
-          description: `Decision logged to tamper-evident SHA-256 audit ledger.`,
+          description: `Your decision is in the request history.`,
           type: 'success',
         });
       }
@@ -568,8 +638,8 @@ export default function FlowGateApp() {
     setVerifyingChain(true);
     try {
       const result = await api.verifyAuditChain();
-      setAuditChainVerified(result.valid);
-      setActionSuccess(
+
+      (result.valid ? setActionSuccess : setActionError)(
         result.valid
           ? `Cryptographic Audit Chain verified: ${result.totalEntries} entries valid from genesis block.`
           : `Tampering detected at log ${result.brokenAtId ? `ID #${result.brokenAtId}` : result.details || 'block'}`,
@@ -585,21 +655,35 @@ export default function FlowGateApp() {
     e.preventDefault();
     if (!newRequestWorkflowId || !newRequestTitle.trim()) return;
     setActionError(null);
+    if (submitting) return;
     try {
-      await api.createRequest({
+      setSubmitting(true);
+      const created = await api.createRequest({
         workflowDefinitionId: newRequestWorkflowId,
         title: newRequestTitle.trim(),
         description: newRequestDesc.trim() || undefined,
         requestData: Object.keys(newRequestData).length > 0 ? newRequestData : undefined,
       });
+      const follow =
+        auth?.tenant.slug === 'acme-corp' &&
+        auth.user.email === 'engineer@acme.com' &&
+        created.steps.some((step) => step.nodeId === 'node_parallel') &&
+        created.steps.some((step) => step.nodeId === 'node_legal');
+      setGuidedId(follow ? created.id : null);
+      setGuided(follow ? created : null);
+      setRequestFilter('mine');
+      setSearchQuery('');
+      window.scrollTo(0, 0);
       setShowCreateRequestModal(false);
       setNewRequestTitle('');
       setNewRequestDesc('');
       setNewRequestData({});
       setActionSuccess('Approval request submitted successfully');
-      fetchData();
+      if (!follow && !guidedId && requestFilter === 'mine' && !searchQuery) void fetchData();
     } catch (err: any) {
       setActionError(err.message || 'Failed to create request');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -835,6 +919,9 @@ export default function FlowGateApp() {
       )
     : null;
 
+  const tour = React.useRef<HTMLDialogElement>(null);
+  const signIn = React.useRef<HTMLDialogElement>(null);
+  const player = React.useRef<HTMLVideoElement>(null);
   // Loading spinner during initial auth read
   if (authLoading) {
     return (
@@ -842,370 +929,223 @@ export default function FlowGateApp() {
         <div className="relative">
           <div className="h-12 w-12 border-2 border-accent border-t-transparent animate-spin" />
         </div>
-        <p className="text-xs uppercase tracking-widest text-fg-muted font-mono">
-          [ INITIALIZING FLOWGATE HUD... ]
-        </p>
+        <p className="text-xs  text-fg-muted font-mono">[ Loading FlowGate… ]</p>
       </div>
     );
   }
 
   // ===========================================================================
-  // UNAUTHENTICATED: OBSIDIAN & ELECTRIC AURORA LAUNCHPAD
-  // ===========================================================================
   if (!auth) {
     return (
-      <main className="min-h-screen w-full flex flex-col justify-between p-4 sm:p-8 lg:p-12 relative">
-        {/* Top Navbar */}
-        <header className="max-w-7xl mx-auto w-full flex items-center justify-between pb-4 border-b border-line">
-          <div className="flex items-center space-x-3">
-            <div className="h-8 w-8 rounded-none border border-accent bg-accent text-white flex items-center justify-center">
-              <GitBranch className="h-4 w-4" />
-            </div>
-            <div>
-              <span className="font-serif font-bold text-lg tracking-tight text-fg-primary flex items-center space-x-2">
-                <span>FlowGate</span>
-                <span className="text-[9px] px-1.5 py-0.2 rounded-none uppercase tracking-widest font-mono font-bold bg-raised text-accent border border-line">
-                  [ HUD V8.0 ]
-                </span>
-              </span>
-              <p className="text-[10px] font-mono text-fg-secondary uppercase tracking-wider">
-                High-Assurance Approval DAG Engine
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
+      <main className={styles.home}>
+        <header>
+          <strong>
+            <GitBranch size={29} />
+            FlowGate
+          </strong>
+          <nav aria-label="Main">
             <ThemeToggle />
-            <a
-              href={getApiDocsUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:flex text-xs font-mono font-medium text-fg-secondary bg-surface border border-line px-2.5 py-1 rounded-none items-center space-x-1.5 hover:border-accent hover:text-fg-primary transition-colors"
-            >
-              <span>[ API DOCS ]</span>
-              <ExternalLink className="h-3 w-3" />
+            <a className={styles.source} href="https://github.com/kvijay5/FlowGate">
+              GitHub <ExternalLink size={15} />
             </a>
-            <a
-              href={getApiHealthUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`text-xs font-mono font-medium bg-surface border border-line px-3 py-1 rounded-none flex items-center space-x-2 transition-colors ${
-                apiHealth === 'online'
-                  ? 'text-emerald-500 hover:border-emerald-600'
-                  : apiHealth === 'degraded'
-                    ? 'text-amber-500 hover:border-amber-600'
-                    : apiHealth === 'offline'
-                      ? 'text-rose-500 hover:border-rose-600'
-                      : 'text-fg-secondary hover:border-accent'
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-none ${
-                  apiHealth === 'online'
-                    ? 'bg-emerald-500 animate-pulse'
-                    : apiHealth === 'degraded'
-                      ? 'bg-amber-500 animate-pulse'
-                      : apiHealth === 'offline'
-                        ? 'bg-rose-500'
-                        : 'bg-fg-tertiary animate-pulse'
-                }`}
-              />
-              <span>
-                {apiHealth === 'online'
-                  ? '[ API ONLINE ]'
-                  : apiHealth === 'degraded'
-                    ? '[ API DEGRADED ]'
-                    : apiHealth === 'offline'
-                      ? '[ API OFFLINE ]'
-                      : '[ CHECKING API ]'}
-              </span>
-            </a>
-          </div>
+            <button onClick={() => signIn.current?.showModal()}>Sign in</button>
+          </nav>
         </header>
-
-        {/* Hero & Interactive Launchpad Grid */}
-        <section className="relative max-w-7xl mx-auto w-full py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Background 3D Radar Wireframe */}
-          <div className="absolute inset-0 -z-10 opacity-30 pointer-events-none">
-            <WireframeHero />
-          </div>
-
-          {/* Left Column: Vision, Architecture Live Preview */}
-          <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center space-x-2 px-2.5 py-1 rounded-none bg-surface border border-line text-xs font-mono uppercase tracking-widest text-accent">
-              <span className="h-1.5 w-1.5 rounded-none bg-accent animate-ping" />
-              <span>[ TELEMETRY: HIGH-ASSURANCE HUD ]</span>
-            </div>
-
-            <h1 className="font-serif text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight text-fg-primary leading-[1.05]">
-              Production, in steady hands.
+        <section className={styles.hero}>
+          <div>
+            <h1 aria-label={headline}>
+              {headline.split(' ').map((word, i) => (
+                <React.Fragment key={word}>
+                  {i > 0 ? ' ' : null}
+                  <span aria-hidden="true">
+                    {Array.from(word, (letter, j) => (
+                      <span key={j} style={{ animationDelay: i * 85 + j * 19 + 'ms' }}>
+                        {letter}
+                      </span>
+                    ))}
+                  </span>
+                </React.Fragment>
+              ))}
             </h1>
-
-            <p className="font-sans text-fg-secondary text-sm sm:text-base leading-relaxed max-w-xl">
-              High-assurance multi-tenant approval workflow platform with transactional DAG state
-              machines, runtime AST condition branching, out-of-office delegations, and
-              cryptographic SHA-256 audit ledgers.
+            <p>
+              FlowGate routes requests to the right people. See who’s approved, who’s next and
+              what’s holding up a decision.
             </p>
-
-            {/* Live Interactive DAG Preview Card */}
-            <div className="hud-card p-5 border border-line space-y-4">
-              <div className="flex items-center justify-between border-b border-line pb-3">
-                <div className="flex items-center space-x-2">
-                  <Activity className="h-4 w-4 text-accent animate-pulse" />
-                  <span className="font-serif font-bold text-xs uppercase tracking-wider text-fg-primary">
-                    Live Flagship DAG Execution Flow
-                  </span>
-                </div>
-                <span className="px-1.5 py-0.5 rounded-none text-[9px] font-mono font-bold bg-raised text-emerald-500 border border-line">
-                  [ ALL_INCOMING JOIN ]
+            <div className={styles.actions}>
+              <a href="#demo">
+                Try the demo <ArrowRight size={18} />
+              </a>
+              <button
+                className={styles.preview}
+                onClick={() => {
+                  tour.current?.showModal();
+                  void player.current?.play().catch(() => {});
+                }}
+              >
+                <span>
+                  <Play size={19} fill="currentColor" /> Watch the demo <time>1:12</time>
                 </span>
-              </div>
-
-              {/* Node Sequence Mini Flow */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
-                <div className="p-2.5 rounded-none bg-surface border border-line flex flex-col justify-between">
-                  <span className="text-[9px] text-fg-tertiary uppercase">[ TRIGGER ]</span>
-                  <span className="font-serif font-bold text-xs text-fg-primary truncate">
-                    Capex Intake
-                  </span>
-                  <span className="text-[9px] text-emerald-500 font-bold">✓ VALIDATED</span>
-                </div>
-                <div className="p-2.5 rounded-none bg-surface border border-line flex flex-col justify-between">
-                  <span className="text-[9px] text-fg-tertiary uppercase">[ AST COND ]</span>
-                  <span className="font-serif font-bold text-xs text-fg-primary truncate">
-                    &gt; $10k Capex
-                  </span>
-                  <span className="text-[9px] text-accent font-bold">✓ TRUE ($145k)</span>
-                </div>
-                <div className="p-2.5 rounded-none bg-surface border border-line flex flex-col justify-between">
-                  <span className="text-[9px] text-fg-tertiary uppercase">[ QUORUM ]</span>
-                  <span className="font-serif font-bold text-xs text-fg-primary truncate">
-                    2 of 3 Req
-                  </span>
-                  <span className="text-[9px] text-accent animate-pulse font-bold">
-                    ● 1 / 2 VOTES
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-none bg-surface border border-line flex flex-col justify-between">
-                  <span className="text-[9px] text-fg-tertiary uppercase">[ JOIN ]</span>
-                  <span className="font-serif font-bold text-xs text-fg-primary truncate">
-                    Final Gate
-                  </span>
-                  <span className="text-[9px] text-fg-tertiary">STANDBY</span>
-                </div>
-              </div>
-
-              {/* Cryptographic Hash Ticker */}
-              <div className="p-2.5 rounded-none bg-surface border border-line flex items-center justify-between text-[11px] font-mono">
-                <div className="flex items-center space-x-2 truncate">
-                  <Lock className="h-3.5 w-3.5 text-accent flex-shrink-0" />
-                  <span className="text-fg-secondary">LEDGER HASH:</span>
-                  <span className="text-fg-primary font-bold truncate">
-                    7e51c890...4f2a [BLOCK #4]
-                  </span>
-                </div>
-                <span className="text-emerald-500 font-bold flex items-center space-x-1 flex-shrink-0">
-                  <CheckCircle2 className="h-3 w-3" />
-                  <span>[ TAMPER-FREE ]</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Architecture Pills */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 font-mono">
-              <div className="p-3 rounded-none bg-surface border border-line text-center">
-                <span className="text-xl font-bold text-fg-primary block">396</span>
-                <span className="block text-[9px] text-fg-secondary uppercase tracking-widest">
-                  AUTOMATED TESTS
-                </span>
-              </div>
-              <div className="p-3 rounded-none bg-surface border border-line text-center">
-                <span className="text-xl font-bold text-accent block">ZERO</span>
-                <span className="block text-[9px] text-fg-secondary uppercase tracking-widest">
-                  EVAL SAFETY
-                </span>
-              </div>
-              <div className="p-3 rounded-none bg-surface border border-line text-center">
-                <span className="text-xl font-bold text-fg-primary block">SHA-256</span>
-                <span className="block text-[9px] text-fg-secondary uppercase tracking-widest">
-                  AUDIT LEDGER
-                </span>
-              </div>
-              <div className="p-3 rounded-none bg-surface border border-line text-center">
-                <span className="text-xl font-bold text-emerald-500 block">STRICT</span>
-                <span className="block text-[9px] text-fg-secondary uppercase tracking-widest">
-                  TENANT ISOLATION
-                </span>
-              </div>
+              </button>
             </div>
           </div>
-
-          {/* Right Column: Instant Persona Launchpad */}
-          <div className="lg:col-span-6 space-y-4">
-            <div className="hud-card p-6 sm:p-7 border border-line shadow-none relative overflow-hidden">
-              <div className="flex items-center justify-between pb-3 border-b border-line">
-                <div>
-                  <h2 className="font-serif text-lg font-bold text-fg-primary flex items-center space-x-2">
-                    <Sparkles className="h-4 w-4 text-accent" />
-                    <span>Instant Persona Launchpad</span>
-                  </h2>
-                  <p className="font-mono text-[10px] text-fg-secondary uppercase tracking-wider mt-0.5">
-                    Click any enterprise role card to authenticate and enter workspace
-                  </p>
-                </div>
-              </div>
-
-              {loginError && (
-                <div className="my-3 p-2.5 rounded-none bg-danger/10 border border-danger text-xs text-danger font-mono flex items-center space-x-2">
-                  <AlertCircle className="h-4 w-4 text-danger flex-shrink-0" />
-                  <span>{loginError}</span>
-                </div>
-              )}
-
-              {/* Persona Cards Grid */}
-              <div className="grid grid-cols-1 gap-2 pt-3 font-mono">
-                {DEMO_PERSONAS.map((persona) => {
-                  const isLaunching = launchingPersonaId === persona.id;
-
-                  return (
-                    <button
-                      key={persona.id}
-                      onClick={() => handleLaunchPersona(persona)}
-                      disabled={isLaunching || isSubmittingLogin}
-                      className="w-full text-left p-3 rounded-none border border-line bg-surface hover:border-accent hover:bg-raised flex items-center justify-between group transition-colors disabled:opacity-50"
-                    >
-                      <div className="flex items-center space-x-3 min-w-0">
-                        <div className="h-8 w-8 rounded-none border border-line bg-raised flex items-center justify-center text-sm flex-shrink-0">
-                          {persona.avatar}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center space-x-2">
-                            <h4 className="font-serif font-bold text-fg-primary text-xs truncate group-hover:text-accent transition-colors">
-                              {persona.name}
-                            </h4>
-                            <span className="px-1.5 py-0.2 rounded-none text-[8px] font-mono font-bold uppercase tracking-widest border border-line bg-raised text-fg-secondary">
-                              [ {persona.badge} ]
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-fg-secondary truncate mt-0.5 font-sans">
-                            {persona.title} •{' '}
-                            <span className="font-mono text-fg-tertiary">{persona.email}</span>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="pl-3 flex-shrink-0 flex items-center space-x-1.5 text-fg-tertiary group-hover:text-accent transition-colors">
-                        {isLaunching ? (
-                          <RefreshCw className="h-3.5 w-3.5 animate-spin text-accent" />
-                        ) : (
-                          <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Manual Login Form */}
-              <div className="mt-5 pt-4 border-t border-line space-y-3 font-mono">
-                <div className="flex items-center justify-between text-xs text-fg-secondary">
-                  <span className="font-bold uppercase tracking-widest text-[9px]">
-                    [ CUSTOM CREDENTIAL SIGN-IN ]
-                  </span>
-                  <span className="text-[9px] text-fg-tertiary">DEFAULT: FlowGatePass123!</span>
-                </div>
-
-                <form onSubmit={handleLogin} className="space-y-2.5">
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <label className="block text-[10px] text-fg-secondary uppercase mb-1">
-                        TENANT SLUG
-                      </label>
-                      <input
-                        type="text"
-                        value={loginSlug}
-                        onChange={(e) => setLoginSlug(e.target.value)}
-                        required
-                        className="w-full bg-surface border border-line rounded-none px-2.5 py-1.5 text-xs text-fg-primary focus:outline-none focus:border-accent font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] text-fg-secondary uppercase mb-1">
-                        EMAIL
-                      </label>
-                      <input
-                        type="email"
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        required
-                        className="w-full bg-surface border border-line rounded-none px-2.5 py-1.5 text-xs text-fg-primary focus:outline-none focus:border-accent font-mono"
-                      />
-                    </div>
-                  </div>
-
+          <HeroArt />
+        </section>
+        <dialog
+          ref={tour}
+          aria-label="How to submit a purchase request"
+          onClose={() => player.current?.pause()}
+        >
+          <button aria-label="Close video" onClick={() => tour.current?.close()}>
+            <X />
+          </button>
+          <video
+            aria-label="How to submit, approve and track a purchase request in FlowGate"
+            ref={player}
+            playsInline
+            muted
+            controls
+            preload="none"
+            poster="/tutorial-cover.jpg"
+            src="/flowgate.mp4?v=72"
+          />
+          <details>
+            <summary>How to submit and approve a request</summary>
+            <ol className="mt-4 list-decimal space-y-2 pl-5">
+              <li>
+                Click <b>Try the demo</b> and choose <b>Charlie Dev</b>.
+              </li>
+              <li>
+                Click <b>New Request</b> and select the workflow that starts with “Enterprise
+                Capital Expenditure”.
+              </li>
+              <li>Enter “New servers for Engineering” and explain why you need four servers.</li>
+              <li>
+                Enter 145000 for the amount. For this example, choose Engineering and leave vendor
+                risk at LOW.
+              </li>
+              <li>
+                Click <b>Submit for Approval</b>. Look for the confirmation at the top of the
+                dashboard.
+              </li>
+              <li>
+                Open <b>My requests</b>. “In progress” means the purchase is still under review.
+                This example needs two committee votes and approval from Legal.
+              </li>
+              <li>
+                Choose <b>Switch to Alice</b>, then <b>Approve for committee</b> to cast the first
+                vote.
+              </li>
+              <li>
+                Choose <b>Switch to Linda</b>. Click <b>Approve for Legal</b>, then{' '}
+                <b>Approve for committee</b> for the second vote.
+              </li>
+              <li>
+                Choose <b>Switch back to Charlie</b>. Look for <b>Approved</b> in My requests.
+              </li>
+            </ol>
+          </details>
+        </dialog>
+        <section id="demo" className={styles.demo}>
+          <div>
+            <h2>Choose a demo role</h2>
+            <p>
+              Start as Charlie to request a purchase. Switch to Alice and Linda to review it, then
+              return to Charlie to see the decision.
+            </p>
+            <a href={getApiHealthUrl()}>Demo status · {apiHealth}</a>
+          </div>
+          <div>
+            {loginError && <p role="alert">{loginError}</p>}
+            {[...DEMO_PERSONAS]
+              .sort((a, b) => Number(b.role === 'REQUESTER') - Number(a.role === 'REQUESTER'))
+              .map((persona) => (
+                <button
+                  key={persona.id}
+                  onClick={() => handleLaunchPersona(persona)}
+                  disabled={!!launchingPersonaId || isSubmittingLogin}
+                >
+                  <span>{persona.avatar}</span>
                   <div>
-                    <label className="block text-[10px] text-fg-secondary uppercase mb-1">
-                      PASSWORD
-                    </label>
-                    <input
-                      type="password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      required
-                      placeholder="FlowGatePass123!"
-                      className="w-full bg-surface border border-line rounded-none px-2.5 py-1.5 text-xs text-fg-primary focus:outline-none focus:border-accent font-mono"
-                    />
+                    <b>{persona.name}</b>
+                    <small>
+                      {persona.tenantName} ·{' '}
+                      {persona.role === 'REQUESTER'
+                        ? 'Submit requests'
+                        : persona.role === 'APPROVER'
+                          ? 'Review requests'
+                          : 'Manage workflows'}
+                    </small>
                   </div>
-
-                  <button
-                    type="submit"
-                    disabled={isSubmittingLogin}
-                    className="w-full py-2 px-4 rounded-none bg-accent hover:bg-accent-pressed text-white font-mono font-bold uppercase tracking-wider text-xs transition-colors flex items-center justify-center space-x-2 disabled:opacity-50"
-                  >
-                    {isSubmittingLogin ? (
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <>
-                        <span>ENTER WORKSPACE</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </>
-                    )}
-                  </button>
-                </form>
-              </div>
-            </div>
+                  {launchingPersonaId === persona.id ? 'Opening…' : <ArrowRight size={18} />}
+                </button>
+              ))}
           </div>
         </section>
-
-        {/* Footer */}
-        <footer className="max-w-7xl mx-auto w-full pt-6 border-t border-line flex flex-col sm:flex-row items-center justify-between text-[11px] font-mono text-fg-secondary uppercase tracking-wider gap-2">
-          <span>FlowGate Enterprise SaaS Monorepo • MIT License</span>
-          <div className="flex items-center space-x-4">
-            <span>NestJS 10 • Next.js 14 • PostgreSQL 16 • Redis 7</span>
-          </div>
+        <footer>
+          <a href="https://github.com/kvijay5/FlowGate">
+            GitHub <ExternalLink size={15} />
+          </a>
+          <a href={getApiDocsUrl()}>
+            API documentation <ExternalLink size={15} />
+          </a>
         </footer>
+        <dialog ref={signIn} aria-label="Sign in">
+          <button aria-label="Close sign in" onClick={() => signIn.current?.close()}>
+            <X />
+          </button>
+          <form onSubmit={handleLogin}>
+            <h2>Sign in</h2>
+            <label>
+              Workspace slug
+              <input required value={loginSlug} onChange={(e) => setLoginSlug(e.target.value)} />
+            </label>
+            <label>
+              Email
+              <input
+                type="email"
+                autoComplete="username"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+              />
+            </label>
+            {loginError && <p role="alert">{loginError}</p>}
+            <button disabled={isSubmittingLogin || !!launchingPersonaId}>
+              {isSubmittingLogin ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+        </dialog>
       </main>
     );
   }
 
-  // ===========================================================================
   // AUTHENTICATED: BENTO COMMAND CENTER DASHBOARD
   // ===========================================================================
   return (
     <div className="min-h-screen text-fg-primary bg-canvas flex flex-col selection:bg-accent selection:text-white">
-      {/* Top HUD Dock Header */}
+      {/* Workspace header */}
       <header className="border-b border-line bg-surface sticky top-0 z-40 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2">
           {/* Logo & Tenant Context */}
           <div className="flex items-center space-x-3 flex-shrink-0">
-            <div className="h-8 w-8 rounded-none border border-accent bg-accent text-white flex items-center justify-center">
+            <div className="h-8 w-8 rounded-lg border border-accent bg-accent text-white flex items-center justify-center">
               <GitBranch className="h-4 w-4" />
             </div>
             <div>
-              <span className="font-serif font-bold text-sm text-fg-primary flex items-center space-x-2">
+              <span className="font-sans font-bold text-sm text-fg-primary flex items-center space-x-2">
                 <span>FlowGate</span>
-                <span className="px-1.5 py-0.2 rounded-none text-[9px] font-mono font-bold bg-raised border border-line text-accent uppercase">
-                  [ {auth.tenant.slug} ]
+                <span className="hidden md:inline px-1.5 py-0.2 rounded-lg text-[9px] font-mono font-bold bg-raised border border-line text-accent uppercase">
+                  {auth.tenant.slug}
                 </span>
               </span>
               <span className="text-[10px] font-mono text-fg-secondary block truncate uppercase">
@@ -1214,57 +1154,28 @@ export default function FlowGateApp() {
             </div>
           </div>
 
-          {/* Instant One-Click Persona Switcher Bar */}
-          <div className="hidden xl:flex items-center space-x-1 p-1 rounded-none bg-surface border border-line text-xs font-mono">
-            <span className="text-[9px] font-bold uppercase tracking-widest text-fg-tertiary px-2">
-              [ PERSONA ]:
-            </span>
-            {DEMO_PERSONAS.map((persona) => {
-              const isActive = auth.user.email === persona.email;
-              const isSwitching = launchingPersonaId === persona.id;
-
-              return (
-                <button
-                  key={persona.id}
-                  onClick={() => handleLaunchPersona(persona)}
-                  disabled={isActive || isSwitching}
-                  className={`px-2 py-0.5 rounded-none font-bold text-[10px] uppercase tracking-wider flex items-center space-x-1.5 transition-colors ${
-                    isActive
-                      ? 'bg-accent text-white border border-accent'
-                      : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
-                  }`}
-                  title={`Switch context to ${persona.name} (${persona.title})`}
-                >
-                  <span>{persona.avatar}</span>
-                  <span>{persona.title.split(' ')[0]}</span>
-                  {isSwitching && <RefreshCw className="h-2.5 w-2.5 animate-spin" />}
-                </button>
-              );
-            })}
-          </div>
-
           {/* Right Action Icons & Profile */}
           <div className="flex items-center space-x-2 flex-shrink-0 font-mono">
             {/* Quick Links */}
             <a
               href="/workflows/templates"
-              className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-none border border-line hover:border-accent text-xs uppercase tracking-wider text-fg-secondary hover:text-fg-primary transition-colors"
+              className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-lg border border-line hover:border-accent text-xs  text-fg-secondary hover:text-fg-primary transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5 text-accent" />
-              <span>TEMPLATES</span>
+              <span>Templates</span>
             </a>
             <a
               href="/insights"
-              className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-none border border-line hover:border-accent text-xs uppercase tracking-wider text-fg-secondary hover:text-fg-primary transition-colors"
+              className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-lg border border-line hover:border-accent text-xs  text-fg-secondary hover:text-fg-primary transition-colors"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span>INSIGHTS</span>
+              <span>Insights</span>
             </a>
 
             {/* Command Palette Trigger */}
             <button
               onClick={() => setCommandPaletteOpen(true)}
-              className="hidden sm:flex items-center gap-2 px-2 py-1 rounded-none border border-line bg-surface hover:border-accent text-xs text-fg-secondary hover:text-fg-primary font-mono transition-colors"
+              className="hidden sm:flex items-center gap-2 px-2 py-1 rounded-lg border border-line bg-surface hover:border-accent text-xs text-fg-secondary hover:text-fg-primary font-mono transition-colors"
               title="Open Command Palette (Cmd+K)"
             >
               <Search className="h-3 w-3 text-accent" />
@@ -1278,11 +1189,11 @@ export default function FlowGateApp() {
             <button
               onClick={handleOpenNotifications}
               title="Recent Outbound Notifications"
-              className="relative p-1.5 rounded-none border border-line bg-surface hover:border-accent text-fg-secondary hover:text-fg-primary transition-colors"
+              className="relative p-1.5 rounded-lg border border-line bg-surface hover:border-accent text-fg-secondary hover:text-fg-primary transition-colors"
             >
               <Bell className="h-3.5 w-3.5" />
               {notifStats && notifStats.total > 0 && (
-                <span className="absolute -top-1 -right-1 h-3.5 w-3.5 bg-accent text-white rounded-none text-[8px] flex items-center justify-center font-bold">
+                <span className="absolute -top-1 -right-1 h-3.5 w-3.5 bg-accent text-white rounded-lg text-[8px] flex items-center justify-center font-bold">
                   {notifStats.sent > 9 ? '9+' : notifStats.sent}
                 </span>
               )}
@@ -1291,20 +1202,20 @@ export default function FlowGateApp() {
             {/* User Profile Pill */}
             <div className="flex items-center space-x-2 pl-1 text-xs">
               <div className="text-right hidden sm:block">
-                <span className="font-serif font-bold text-fg-primary block leading-tight text-xs">
+                <span className="font-sans font-bold text-fg-primary block leading-tight text-xs">
                   {auth.user.name}
                 </span>
                 <span className="text-[9px] text-fg-tertiary font-mono">{auth.user.email}</span>
               </div>
-              <span className="px-1.5 py-0.5 rounded-none font-mono font-bold text-[9px] uppercase bg-raised text-accent border border-line">
-                [ {auth.user.role} ]
+              <span className="hidden md:inline px-1.5 py-0.5 rounded-lg font-mono font-bold text-[9px] uppercase bg-raised text-accent border border-line">
+                {auth.user.role}
               </span>
             </div>
 
             {/* Logout */}
             <button
               onClick={handleLogout}
-              className="p-1.5 rounded-none border border-line bg-surface hover:border-danger hover:text-danger text-fg-tertiary transition-colors"
+              className="p-1.5 rounded-lg border border-line bg-surface hover:border-danger hover:text-danger text-fg-tertiary transition-colors"
               title="Sign Out"
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -1317,7 +1228,7 @@ export default function FlowGateApp() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 space-y-6">
         {/* Global Notifications */}
         {actionError && (
-          <div className="p-3 rounded-none bg-danger/10 border border-danger text-danger text-xs font-mono flex items-center justify-between">
+          <div className="p-3 rounded-lg bg-danger/10 border border-danger text-danger text-xs font-mono flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <AlertCircle className="h-4 w-4 text-danger flex-shrink-0" />
               <span>{actionError}</span>
@@ -1329,12 +1240,16 @@ export default function FlowGateApp() {
         )}
 
         {actionSuccess && (
-          <div className="p-3 rounded-none bg-emerald-950/20 border border-emerald-600/40 text-emerald-500 text-xs font-mono flex items-center justify-between">
+          <div
+            role="status"
+            className="p-3 rounded-lg bg-surface border border-emerald-600/40 text-fg-primary text-sm flex gap-2 items-center justify-between"
+          >
             <div className="flex items-center space-x-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-500 flex-shrink-0" />
               <span>{actionSuccess}</span>
             </div>
             <button
+              aria-label="Dismiss confirmation"
               onClick={() => setActionSuccess(null)}
               className="text-emerald-500 hover:opacity-75"
             >
@@ -1345,14 +1260,14 @@ export default function FlowGateApp() {
 
         {/* Active Out-of-Office Delegation Notice Banners */}
         {activeOutgoingDelegation && (
-          <div className="p-3.5 rounded-none bg-surface border border-line text-fg-primary text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono">
+          <div className="p-3.5 rounded-lg bg-surface border border-line text-fg-primary text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono">
             <div className="flex items-center space-x-3">
-              <div className="h-7 w-7 rounded-none border border-line bg-raised flex items-center justify-center flex-shrink-0 text-accent">
+              <div className="h-7 w-7 rounded-lg border border-line bg-raised flex items-center justify-center flex-shrink-0 text-accent">
                 <Plane className="h-3.5 w-3.5" />
               </div>
               <div>
-                <strong className="text-fg-primary block font-serif uppercase tracking-wider text-xs">
-                  [ OUT-OF-OFFICE DELEGATION ACTIVE ]
+                <strong className="text-fg-primary block font-sans  text-xs">
+                  Out-of-office delegation active
                 </strong>
                 <span className="text-fg-secondary text-[11px]">
                   Sign-off authority delegated to{' '}
@@ -1366,7 +1281,7 @@ export default function FlowGateApp() {
             </div>
             <button
               onClick={() => setActiveTab('delegations')}
-              className="px-2.5 py-1 rounded-none bg-surface hover:bg-raised text-fg-primary border border-line text-xs uppercase tracking-wider self-start sm:self-center transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-surface hover:bg-raised text-fg-primary border border-line text-xs  self-start sm:self-center transition-colors"
             >
               MANAGE DELEGATIONS
             </button>
@@ -1374,14 +1289,14 @@ export default function FlowGateApp() {
         )}
 
         {activeIncomingDelegation && (
-          <div className="p-3.5 rounded-none bg-surface border border-line text-fg-primary text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono">
+          <div className="p-3.5 rounded-lg bg-surface border border-line text-fg-primary text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono">
             <div className="flex items-center space-x-3">
-              <div className="h-7 w-7 rounded-none border border-line bg-raised flex items-center justify-center flex-shrink-0 text-emerald-500">
+              <div className="h-7 w-7 rounded-lg border border-line bg-raised flex items-center justify-center flex-shrink-0 text-emerald-500">
                 <UserCheck className="h-3.5 w-3.5" />
               </div>
               <div>
-                <strong className="text-fg-primary block font-serif uppercase tracking-wider text-xs">
-                  [ AUTHORIZED STAND-IN DELEGATEE ]
+                <strong className="text-fg-primary block font-sans  text-xs">
+                  You can also review for a colleague
                 </strong>
                 <span className="text-fg-secondary text-[11px]">
                   Acting on behalf of{' '}
@@ -1389,189 +1304,183 @@ export default function FlowGateApp() {
                     {activeIncomingDelegation.delegator?.name ||
                       activeIncomingDelegation.delegatorId}
                   </strong>{' '}
-                  until {new Date(activeIncomingDelegation.endDate).toLocaleDateString()}. Decisions
-                  carry full quorum weight.
+                  until {new Date(activeIncomingDelegation.endDate).toLocaleDateString()}.
                 </span>
               </div>
             </div>
             <button
               onClick={() => setActiveTab('delegations')}
-              className="px-2.5 py-1 rounded-none bg-surface hover:bg-raised text-fg-primary border border-line text-xs uppercase tracking-wider self-start sm:self-center transition-colors"
+              className="px-2.5 py-1 rounded-lg bg-surface hover:bg-raised text-fg-primary border border-line text-xs  self-start sm:self-center transition-colors"
             >
-              VIEW AUTHORITY
+              View delegation
             </button>
           </div>
         )}
 
         {/* =================================================================== */}
-        {/* 3D HUD HERO & BENTO METRICS COMMAND CENTER */}
+        {/* Workspace overview */}
         {/* =================================================================== */}
-        <section className="relative w-full rounded-none border border-line bg-surface overflow-hidden p-6 sm:p-8 space-y-6">
-          {/* 3D Wireframe HUD Hero Radar */}
-          <div className="absolute inset-0 z-0 opacity-40 pointer-events-none">
-            <WireframeHero />
+        <section className="relative w-full rounded-lg border border-line bg-surface overflow-hidden p-6 sm:p-8 space-y-6">
+          <div className="flex flex-wrap justify-between gap-4 items-center">
+            <h1 className="text-3xl font-semibold tracking-tight">Approval overview</h1>
+            {DEMO_PERSONAS.some(
+              (p) => p.email === auth.user.email && p.tenantSlug === auth.tenant.slug,
+            ) && (
+              <label className="text-sm flex flex-wrap gap-2 items-center">
+                Switch demo role
+                <select
+                  className="bg-surface p-2 border border-line rounded-lg max-w-full"
+                  disabled={!!launchingPersonaId || isExecutingAction}
+                  value={auth.user.email}
+                  onChange={(e) => {
+                    const role = DEMO_PERSONAS.find((p) => p.email === e.target.value);
+                    if (role) void handleLaunchPersona(role);
+                  }}
+                >
+                  {DEMO_PERSONAS.map((p) => (
+                    <option value={p.email} key={p.id}>
+                      {p.name} ·{' '}
+                      {p.role === 'REQUESTER'
+                        ? 'Requester'
+                        : p.role === 'APPROVER'
+                          ? 'Reviewer'
+                          : 'Admin'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-
-          {/* Telemetry Bar & Headline */}
-          <div className="relative z-10 space-y-3">
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-fg-secondary uppercase tracking-widest border-b border-line pb-3">
-              <span className="text-accent font-bold flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-none bg-accent animate-ping" />[ TELEMETRY:
-                ACTIVE ]
-              </span>
-              <span>•</span>
-              <span>TENANT: {auth.tenant.slug}</span>
-              <span>•</span>
-              <span>YAW: 033° / PITCH: 035°</span>
-              <span>•</span>
-              <span>QUORUM: 2/3 REQ</span>
-              <span>•</span>
-              <span className="text-emerald-500 font-bold">[ LEDGER: SHA-256 INTACT ]</span>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <span className="font-mono text-[10px] uppercase tracking-widest text-accent font-bold block mb-1">
-                  [ ARCHITECTURAL ENGINE ]
-                </span>
-                <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-fg-primary leading-[1.1]">
-                  Production, in steady hands.
-                </h1>
-                <p className="font-sans text-xs sm:text-sm text-fg-secondary max-w-2xl mt-1.5 leading-relaxed">
-                  Transactional DAG state machines, runtime AST condition branching, and
-                  tamper-evident audit trails.
-                </p>
-              </div>
-
-              <div className="font-mono text-right text-xs shrink-0">
-                <span className="text-fg-tertiary block text-[9px] uppercase tracking-wider">
-                  OPERATIONAL STATE
-                </span>
-                <span className="font-bold text-fg-primary uppercase text-sm">
-                  [ STEADY_STATE ]
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* OVERLAY BENTO METRICS GRID */}
-          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1: Pending Approvals */}
-            <div
-              onClick={() => {
-                setActiveTab('requests');
-                setRequestFilter('pending_approval');
+          {activeTab === 'requests' && guided && guided.tenantId === auth.tenant.id ? (
+            <PurchaseGuide
+              request={guided}
+              email={auth.user.email}
+              busy={!!launchingPersonaId || isExecutingAction || dataLoading}
+              inspect={() => setSelectedRequestId(guided.id)}
+              approve={(id) => handleAction('APPROVE', guided.id, id)}
+              switchRole={(email) => {
+                const persona = DEMO_PERSONAS.find((p) => p.email === email);
+                if (persona) void handleLaunchPersona(persona);
               }}
-              className="p-5 rounded-none border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors hud-crosshair group"
-            >
-              <div className="flex items-center justify-between font-mono">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-fg-secondary">
-                  AWAITING REVIEW
-                </span>
-                <div className="h-6 w-6 rounded-none border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
-                  <Clock className="h-3 w-3" />
-                </div>
-              </div>
-              <div className="flex items-baseline space-x-2 font-mono">
-                <span className="text-3xl font-bold text-fg-primary">
-                  {
-                    requests.filter((r) => r.status === 'IN_PROGRESS' || r.status === 'PENDING')
-                      .length
-                  }
-                </span>
-                <span className="text-[10px] text-accent font-bold uppercase">[ ACTION REQ ]</span>
-              </div>
-              <p className="text-[11px] text-fg-secondary line-clamp-1 font-mono uppercase">
-                ACTIVE REQUESTS AT APPROVAL NODE
+            />
+          ) : (
+            activeTab === 'requests' && (
+              <p className="text-sm text-fg-secondary">
+                {auth.user.role === 'REQUESTER'
+                  ? 'Choose New Request to start. To follow the tutorial, use Enterprise Capital Expenditure and enter 145000 for the amount.'
+                  : 'Open Needs review to find requests waiting for a decision. Select a request to read the details.'}
               </p>
-            </div>
+            )
+          )}
+          <details>
+            <summary className="text-sm font-medium cursor-pointer mb-3">
+              Workspace overview
+            </summary>
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Card 1: Pending Approvals */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('requests');
+                  setRequestFilter('pending_approval');
+                }}
+                className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
+              >
+                <div className="flex items-center justify-between ">
+                  <span className="text-sm font-bold  text-fg-secondary">Awaiting review</span>
+                  <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
+                    <Clock className="h-3 w-3" />
+                  </div>
+                </div>
+                <div className="flex items-baseline space-x-2 ">
+                  <span className="text-3xl font-bold text-fg-primary">
+                    {
+                      requests.filter((r) => r.status === 'IN_PROGRESS' || r.status === 'PENDING')
+                        .length
+                    }
+                  </span>
+                  <span className="text-sm text-accent font-bold ">open</span>
+                </div>
+                <p className="text-sm text-fg-secondary line-clamp-1  ">View your review queue</p>
+              </button>
 
-            {/* Card 2: Workflows */}
-            <div
-              onClick={() => setActiveTab('workflows')}
-              className="p-5 rounded-none border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors hud-crosshair group"
-            >
-              <div className="flex items-center justify-between font-mono">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-fg-secondary">
-                  ACTIVE WORKFLOWS
-                </span>
-                <div className="h-6 w-6 rounded-none border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
-                  <GitBranch className="h-3 w-3" />
+              {/* Card 2: Workflows */}
+              <button
+                type="button"
+                onClick={() => setActiveTab('workflows')}
+                className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
+              >
+                <div className="flex items-center justify-between ">
+                  <span className="text-sm font-bold  text-fg-secondary">Workflows</span>
+                  <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
+                    <GitBranch className="h-3 w-3" />
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-baseline space-x-2 font-mono">
-                <span className="text-3xl font-bold text-fg-primary">{workflows.length}</span>
-                <span className="text-[10px] text-fg-secondary font-bold uppercase">
-                  [ CATALOGS ]
-                </span>
-              </div>
-              <p className="text-[11px] text-fg-secondary line-clamp-1 font-mono uppercase">
-                DAG DEFINITIONS WITH AST GATES
-              </p>
-            </div>
+                <div className="flex items-baseline space-x-2 ">
+                  <span className="text-3xl font-bold text-fg-primary">{workflows.length}</span>
+                  <span className="text-sm text-fg-secondary font-bold ">total</span>
+                </div>
+                <p className="text-sm text-fg-secondary line-clamp-1  ">Browse workflows</p>
+              </button>
 
-            {/* Card 3: Out-of-Office Delegations */}
-            <div
-              onClick={() => setActiveTab('delegations')}
-              className="p-5 rounded-none border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors hud-crosshair group"
-            >
-              <div className="flex items-center justify-between font-mono">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-fg-secondary">
-                  DELEGATION STATUS
-                </span>
-                <div className="h-6 w-6 rounded-none border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
-                  <UserCheck className="h-3 w-3" />
+              {/* Card 3: Out-of-Office Delegations */}
+              <button
+                type="button"
+                onClick={() => setActiveTab('delegations')}
+                className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
+              >
+                <div className="flex items-center justify-between ">
+                  <span className="text-sm font-bold  text-fg-secondary">Delegations</span>
+                  <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
+                    <UserCheck className="h-3 w-3" />
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-baseline space-x-2 font-mono">
-                <span className="text-3xl font-bold text-fg-primary">
-                  {delegations.filter((d) => d.status === 'ACTIVE').length}
-                </span>
-                <span className="text-[10px] text-fg-secondary font-bold uppercase">
-                  [ ACTIVE ]
-                </span>
-              </div>
-              <p className="text-[11px] text-fg-secondary line-clamp-1 font-mono uppercase">
-                {activeOutgoingDelegation ? 'STAND-IN DELEGATE ACTIVE' : 'COVERAGE STANDBY'}
-              </p>
-            </div>
+                <div className="flex items-baseline space-x-2 ">
+                  <span className="text-3xl font-bold text-fg-primary">
+                    {delegations.filter((d) => d.status === 'ACTIVE').length}
+                  </span>
+                  <span className="text-sm text-fg-secondary font-bold ">active</span>
+                </div>
+                <p className="text-sm text-fg-secondary line-clamp-1  ">
+                  {activeOutgoingDelegation ? 'Someone is covering for you' : 'Manage coverage'}
+                </p>
+              </button>
 
-            {/* Card 4: SHA-256 Audit Ledger */}
-            <div
-              onClick={handleVerifyAuditChain}
-              className="p-5 rounded-none border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors hud-crosshair group"
-            >
-              <div className="flex items-center justify-between font-mono">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-fg-secondary">
-                  CRYPTOGRAPHIC LEDGER
-                </span>
-                <div className="h-6 w-6 rounded-none border border-line bg-raised flex items-center justify-center text-emerald-500 group-hover:scale-105 transition-transform">
-                  <ShieldCheck className="h-3 w-3" />
+              {/* Card 4: SHA-256 Audit Ledger */}
+              <button
+                type="button"
+                disabled={verifyingChain}
+                onClick={handleVerifyAuditChain}
+                className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
+              >
+                <div className="flex items-center justify-between ">
+                  <span className="text-sm font-bold  text-fg-secondary">Audit history</span>
+                  <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-emerald-500 group-hover:scale-105 transition-transform">
+                    <ShieldCheck className="h-3 w-3" />
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-baseline space-x-2 font-mono">
-                <span className="text-lg font-bold text-emerald-500 flex items-center space-x-1">
-                  {verifyingChain ? (
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-500" />
-                  ) : (
-                    <span>[ VERIFIED ✓ ]</span>
-                  )}
-                </span>
-                <span className="text-[10px] text-fg-tertiary">SHA-256</span>
-              </div>
-              <p className="text-[11px] text-fg-secondary line-clamp-1 font-mono uppercase">
-                RECALCULATE TAMPER INTEGRITY
-              </p>
+                <div className="flex items-baseline space-x-2 ">
+                  <span className="text-lg font-bold text-fg-primary flex items-center space-x-1">
+                    {verifyingChain ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-500" />
+                    ) : (
+                      <span>Verify history</span>
+                    )}
+                  </span>
+                  <span className="text-sm text-fg-tertiary">SHA-256</span>
+                </div>
+                <p className="text-sm text-fg-secondary line-clamp-1  ">Check for changes</p>
+              </button>
             </div>
-          </div>
+          </details>
         </section>
 
         {/* Tab Controls & Primary Action Buttons */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-line font-mono">
-          <div className="flex items-center space-x-1 p-0.5 rounded-none bg-surface border border-line text-xs uppercase tracking-wider">
+          <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-surface border border-line text-xs ">
             <button
               onClick={() => setActiveTab('requests')}
-              className={`px-3 py-1 rounded-none font-bold transition-colors ${
+              className={`px-3 py-1 rounded-lg font-bold transition-colors ${
                 activeTab === 'requests'
                   ? 'bg-accent text-white'
                   : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
@@ -1581,7 +1490,7 @@ export default function FlowGateApp() {
             </button>
             <button
               onClick={() => setActiveTab('workflows')}
-              className={`px-3 py-1 rounded-none font-bold transition-colors ${
+              className={`px-3 py-1 rounded-lg font-bold transition-colors ${
                 activeTab === 'workflows'
                   ? 'bg-accent text-white'
                   : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
@@ -1591,7 +1500,7 @@ export default function FlowGateApp() {
             </button>
             <button
               onClick={() => setActiveTab('delegations')}
-              className={`px-3 py-1 rounded-none font-bold transition-colors flex items-center space-x-1.5 ${
+              className={`px-3 py-1 rounded-lg font-bold transition-colors flex items-center space-x-1.5 ${
                 activeTab === 'delegations'
                   ? 'bg-accent text-white'
                   : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
@@ -1606,7 +1515,7 @@ export default function FlowGateApp() {
                   setActiveTab('webhooks');
                   fetchDeliveries();
                 }}
-                className={`px-3 py-1 rounded-none font-bold transition-colors flex items-center space-x-1.5 ${
+                className={`px-3 py-1 rounded-lg font-bold transition-colors flex items-center space-x-1.5 ${
                   activeTab === 'webhooks'
                     ? 'bg-accent text-white'
                     : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
@@ -1626,7 +1535,7 @@ export default function FlowGateApp() {
                 if (activeTab === 'webhooks') fetchDeliveries(selectedSubForDeliveries?.id);
               }}
               disabled={dataLoading || deliveriesLoading}
-              className="p-1.5 rounded-none border border-line bg-surface hover:border-accent text-fg-secondary hover:text-fg-primary text-xs flex items-center space-x-1 transition-colors uppercase tracking-wider disabled:opacity-50"
+              className="p-1.5 rounded-lg border border-line bg-surface hover:border-accent text-fg-secondary hover:text-fg-primary text-xs flex items-center space-x-1 transition-colors  disabled:opacity-50"
               title="Refresh Data"
             >
               <RefreshCw
@@ -1638,7 +1547,7 @@ export default function FlowGateApp() {
             {activeTab === 'requests' && (
               <button
                 onClick={() => setShowCreateRequestModal(true)}
-                className="px-3 py-1.5 rounded-none bg-accent hover:bg-accent-pressed text-white text-xs font-bold uppercase tracking-wider flex items-center space-x-1 transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-pressed text-white text-xs font-bold  flex items-center space-x-1 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>New Request</span>
@@ -1650,14 +1559,14 @@ export default function FlowGateApp() {
                 <div className="flex items-center space-x-2">
                   <a
                     href="/workflows/new/builder"
-                    className="px-3 py-1.5 rounded-none bg-accent hover:bg-accent-pressed text-white text-xs font-bold uppercase tracking-wider flex items-center space-x-1 transition-colors"
+                    className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-pressed text-white text-xs font-bold  flex items-center space-x-1 transition-colors"
                   >
                     <GitBranch className="h-3.5 w-3.5" />
                     <span>Visual Workflow Builder</span>
                   </a>
                   <button
                     onClick={() => setShowCreateWorkflowModal(true)}
-                    className="px-2.5 py-1.5 rounded-none border border-line bg-surface hover:border-accent text-fg-primary text-xs font-bold uppercase tracking-wider flex items-center space-x-1 transition-colors"
+                    className="px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:border-accent text-fg-primary text-xs font-bold  flex items-center space-x-1 transition-colors"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Quick Workflow</span>
@@ -1668,7 +1577,7 @@ export default function FlowGateApp() {
             {activeTab === 'delegations' && (
               <button
                 onClick={openCreateDelegation}
-                className="px-3 py-1.5 rounded-none bg-accent hover:bg-accent-pressed text-white text-xs font-bold uppercase tracking-wider flex items-center space-x-1 transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-pressed text-white text-xs font-bold  flex items-center space-x-1 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>New Delegation</span>
@@ -1679,7 +1588,7 @@ export default function FlowGateApp() {
               (auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN') && (
                 <button
                   onClick={() => setShowCreateWebhookModal(true)}
-                  className="px-3 py-1.5 rounded-none bg-accent hover:bg-accent-pressed text-white text-xs font-bold uppercase tracking-wider flex items-center space-x-1 transition-colors"
+                  className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-pressed text-white text-xs font-bold  flex items-center space-x-1 transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>New Webhook</span>
@@ -1695,36 +1604,36 @@ export default function FlowGateApp() {
           <div className="space-y-4">
             {/* Filter Sub-Tabs & Search Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center space-x-1 p-1 rounded-none bg-surface border border-border-subtle text-xs font-mono">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface border border-border-subtle text-xs font-mono">
                 <button
                   onClick={() => setRequestFilter('pending_approval')}
-                  className={`px-3 py-1.5 rounded-none uppercase tracking-wider text-[11px] font-semibold transition-all ${
+                  className={`px-3 py-1.5 rounded-lg  text-[11px] font-semibold transition-all ${
                     requestFilter === 'pending_approval'
                       ? 'bg-amber-950/80 text-amber-300 border border-amber-700/80'
                       : 'text-fg-muted hover:text-ink'
                   }`}
                 >
-                  [ REVIEW PENDING ]
+                  Needs review
                 </button>
                 <button
                   onClick={() => setRequestFilter('mine')}
-                  className={`px-3 py-1.5 rounded-none uppercase tracking-wider text-[11px] font-semibold transition-all ${
+                  className={`px-3 py-1.5 rounded-lg  text-[11px] font-semibold transition-all ${
                     requestFilter === 'mine'
                       ? 'bg-accent/20 text-accent-foreground border border-accent/40'
                       : 'text-fg-muted hover:text-ink'
                   }`}
                 >
-                  [ MY SUBMISSIONS ]
+                  My requests
                 </button>
                 <button
                   onClick={() => setRequestFilter('all')}
-                  className={`px-3 py-1.5 rounded-none uppercase tracking-wider text-[11px] font-semibold transition-all ${
+                  className={`px-3 py-1.5 rounded-lg  text-[11px] font-semibold transition-all ${
                     requestFilter === 'all'
                       ? 'bg-canvas text-ink border border-border-subtle'
                       : 'text-fg-muted hover:text-ink'
                   }`}
                 >
-                  [ ALL ORG ]
+                  All requests
                 </button>
               </div>
 
@@ -1735,8 +1644,8 @@ export default function FlowGateApp() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="FILTER TITLE, USER, ID..."
-                  className="w-full bg-surface border border-border-subtle rounded-none pl-9 pr-3 py-1.5 text-xs text-ink focus:outline-none focus:border-accent font-mono placeholder:text-fg-subtle"
+                  placeholder="Search by title, user or ID"
+                  className="w-full bg-surface border border-border-subtle rounded-lg pl-9 pr-3 py-1.5 text-xs text-ink focus:outline-none focus:border-accent font-mono placeholder:text-fg-subtle"
                 />
               </div>
             </div>
@@ -1745,24 +1654,20 @@ export default function FlowGateApp() {
             {dataLoading ? (
               <div className="py-20 text-center text-fg-muted space-y-3 font-mono">
                 <RefreshCw className="h-8 w-8 animate-spin mx-auto text-accent" />
-                <p className="text-xs uppercase tracking-wider">
-                  [ SCANNING REQUEST TELEMETRY... ]
-                </p>
+                <p className="text-xs ">[ Loading requests… ]</p>
               </div>
             ) : filteredRequests.length === 0 ? (
-              <div className="p-16 text-center bg-surface rounded-none border border-border-subtle space-y-4">
+              <div className="p-16 text-center bg-surface rounded-lg border border-border-subtle space-y-4">
                 <FileText className="h-12 w-12 mx-auto text-fg-muted" />
-                <h3 className="font-serif font-bold text-lg text-ink">
-                  No approval requests found
-                </h3>
+                <h3 className="font-sans font-bold text-lg text-ink">No approval requests found</h3>
                 <p className="text-xs text-fg-muted max-w-sm mx-auto font-mono">
                   {requestFilter === 'pending_approval'
-                    ? 'Zero pending approval actions awaiting your review.'
+                    ? 'You’re up to date.'
                     : 'No requests match the selected view. Submit your first approval request.'}
                 </p>
                 <button
                   onClick={() => setShowCreateRequestModal(true)}
-                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold uppercase tracking-wider rounded-none transition-colors"
+                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold  rounded-lg transition-colors"
                 >
                   + Create Request
                 </button>
@@ -1779,23 +1684,27 @@ export default function FlowGateApp() {
                     PENDING: 'bg-slate-800 text-slate-300 border-slate-700',
                   };
 
-                  const isPendingReview = req.status === 'IN_PROGRESS' || req.status === 'PENDING';
+                  const isPendingReview =
+                    req.requestedById !== auth.user.id &&
+                    requestFilter === 'pending_approval' &&
+                    req.id !== guidedId &&
+                    (req.status === 'IN_PROGRESS' || req.status === 'PENDING');
 
                   return (
                     <div
                       key={req.id}
                       onClick={() => setSelectedRequestId(req.id)}
-                      className="p-5 rounded-none bg-surface hover:bg-canvas border border-border-subtle hover:border-accent/50 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer group transition-colors"
+                      className="p-5 rounded-lg bg-surface hover:bg-canvas border border-border-subtle hover:border-accent/50 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer group transition-colors"
                     >
                       {/* Left: Metadata, Title, Requester */}
                       <div className="space-y-2 flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`px-2 py-0.5 rounded-none text-[10px] font-mono font-bold uppercase tracking-wider border ${
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold  border ${
                               statusColors[req.status] || 'bg-surface text-ink border-border-subtle'
                             }`}
                           >
-                            [ {req.status.replace('_', ' ')} ]
+                            {req.status.replace('_', ' ')}
                           </span>
                           <span className="text-xs text-accent font-mono font-semibold flex items-center space-x-1">
                             <GitBranch className="h-3 w-3" />
@@ -1809,7 +1718,7 @@ export default function FlowGateApp() {
                           </span>
                         </div>
 
-                        <h4 className="font-serif font-bold text-ink text-base group-hover:text-accent transition-colors">
+                        <h4 className="font-sans font-bold text-ink text-base group-hover:text-accent transition-colors">
                           {req.title}
                         </h4>
 
@@ -1840,7 +1749,7 @@ export default function FlowGateApp() {
                               onClick={() => handleAction('APPROVE', req.id)}
                               disabled={isExecutingAction}
                               title="1-Click Approve"
-                              className="px-2.5 py-1.5 rounded-none bg-emerald-950/70 hover:bg-emerald-900/90 text-emerald-300 border border-emerald-800 text-xs font-mono font-semibold uppercase flex items-center space-x-1 transition-all"
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900/90 text-emerald-300 border border-emerald-800 text-xs font-mono font-semibold uppercase flex items-center space-x-1 transition-all"
                             >
                               <ThumbsUp className="h-3 w-3" />
                               <span className="hidden sm:inline">Approve</span>
@@ -1849,7 +1758,7 @@ export default function FlowGateApp() {
                               onClick={() => handleAction('REJECT', req.id)}
                               disabled={isExecutingAction}
                               title="1-Click Reject"
-                              className="px-2.5 py-1.5 rounded-none bg-rose-950/70 hover:bg-rose-900/90 text-rose-300 border border-rose-800 text-xs font-mono font-semibold uppercase flex items-center space-x-1 transition-all"
+                              className="px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/90 text-rose-300 border border-rose-800 text-xs font-mono font-semibold uppercase flex items-center space-x-1 transition-all"
                             >
                               <ThumbsDown className="h-3 w-3" />
                               <span className="hidden sm:inline">Reject</span>
@@ -1860,17 +1769,17 @@ export default function FlowGateApp() {
                         <a
                           href={`/requests/${req.id}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="px-3.5 py-1.5 rounded-none bg-surface hover:bg-canvas text-accent border border-accent/40 hover:border-accent text-xs font-mono font-semibold uppercase tracking-wider flex items-center space-x-1.5 transition-colors"
+                          className="px-3.5 py-1.5 rounded-lg bg-surface hover:bg-canvas text-accent border border-accent/40 hover:border-accent text-xs font-mono font-semibold  flex items-center space-x-1.5 transition-colors"
                         >
                           <Activity className="h-3.5 w-3.5 text-accent" />
-                          <span>Live DAG</span>
+                          <span>Workflow</span>
                         </a>
 
                         <button
                           onClick={() => setSelectedRequestId(req.id)}
-                          className="px-3 py-1.5 rounded-none bg-surface hover:bg-canvas text-ink border border-border-subtle text-xs font-mono font-medium uppercase tracking-wider flex items-center space-x-1 transition-colors"
+                          className="px-3 py-1.5 rounded-lg bg-surface hover:bg-canvas text-ink border border-border-subtle text-xs font-mono font-medium  flex items-center space-x-1 transition-colors"
                         >
-                          <span>Review</span>
+                          <span>{isPendingReview ? 'Review' : 'Details'}</span>
                           <ChevronRight className="h-3.5 w-3.5 text-fg-muted" />
                         </button>
                       </div>
@@ -1893,13 +1802,13 @@ export default function FlowGateApp() {
               return (
                 <div
                   key={wf.id}
-                  className="p-5 rounded-none bg-surface border border-border-subtle space-y-4 flex flex-col justify-between"
+                  className="p-5 rounded-lg bg-surface border border-border-subtle space-y-4 flex flex-col justify-between"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold  border ${
                             isActive
                               ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
                               : 'bg-slate-800 text-slate-400 border-slate-700'
@@ -1971,11 +1880,11 @@ export default function FlowGateApp() {
         {/* =================================================================== */}
         {activeTab === 'delegations' && (
           <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 rounded-none bg-surface border border-border-subtle">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 rounded-lg bg-surface border border-border-subtle">
               <div className="space-y-1">
                 <div className="flex items-center space-x-2">
                   <UserCheck className="h-5 w-5 text-accent" />
-                  <h3 className="font-serif font-bold text-ink text-base">
+                  <h3 className="font-sans font-bold text-ink text-base">
                     Out-of-Office Approver Delegations
                   </h3>
                 </div>
@@ -1987,7 +1896,7 @@ export default function FlowGateApp() {
               </div>
               <button
                 onClick={openCreateDelegation}
-                className="px-4 py-2 rounded-none bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold uppercase tracking-wider flex items-center space-x-1.5 transition-colors self-start sm:self-center"
+                className="px-4 py-2 rounded-lg bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold  flex items-center space-x-1.5 transition-colors self-start sm:self-center"
               >
                 <Plus className="h-4 w-4" />
                 <span>+ New Delegation</span>
@@ -1995,16 +1904,16 @@ export default function FlowGateApp() {
             </div>
 
             {delegations.length === 0 ? (
-              <div className="p-16 text-center bg-surface rounded-none border border-border-subtle space-y-3 font-mono">
+              <div className="p-16 text-center bg-surface rounded-lg border border-border-subtle space-y-3 font-mono">
                 <UserCheck className="h-10 w-10 mx-auto text-fg-muted" />
-                <h3 className="font-serif font-bold text-ink">No delegations configured</h3>
+                <h3 className="font-sans font-bold text-ink">No delegations configured</h3>
                 <p className="text-xs text-fg-muted max-w-sm mx-auto">
                   There are no active or historical out-of-office delegations configured in your
                   tenant.
                 </p>
                 <button
                   onClick={openCreateDelegation}
-                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold uppercase tracking-wider rounded-none transition-colors"
+                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold  rounded-lg transition-colors"
                 >
                   Create Out-of-Office Delegation
                 </button>
@@ -2040,20 +1949,20 @@ export default function FlowGateApp() {
                   return (
                     <div
                       key={del.id}
-                      className="p-5 rounded-none bg-surface border border-border-subtle space-y-4"
+                      className="p-5 rounded-lg bg-surface border border-border-subtle space-y-4"
                     >
                       <div className="flex items-start justify-between font-mono">
                         <span
-                          className={`px-2.5 py-0.5 rounded-none text-[10px] font-bold uppercase tracking-wider border ${statusBadgeClass}`}
+                          className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold  border ${statusBadgeClass}`}
                         >
-                          [ {statusLabel} ]
+                          {statusLabel}
                         </span>
 
                         {del.status === 'ACTIVE' && (
                           <button
                             onClick={() => handleRevokeDelegation(del.id)}
                             disabled={isRevoking}
-                            className="px-2.5 py-1 rounded-none bg-canvas hover:bg-surface text-rose-400 border border-border-subtle text-xs font-mono font-medium uppercase tracking-wider transition-colors flex items-center space-x-1"
+                            className="px-2.5 py-1 rounded-lg bg-canvas hover:bg-surface text-rose-400 border border-border-subtle text-xs font-mono font-medium  transition-colors flex items-center space-x-1"
                           >
                             <X className={`h-3 w-3 ${isRevoking ? 'animate-spin' : ''}`} />
                             <span>{isRevoking ? 'Revoking...' : 'Revoke Early'}</span>
@@ -2124,11 +2033,11 @@ export default function FlowGateApp() {
         {/* =================================================================== */}
         {activeTab === 'webhooks' && (
           <div className="space-y-6">
-            <div className="p-5 rounded-none bg-surface border border-border-subtle flex flex-col md:flex-row md:items-center justify-between gap-4 font-mono">
+            <div className="p-5 rounded-lg bg-surface border border-border-subtle flex flex-col md:flex-row md:items-center justify-between gap-4 font-mono">
               <div className="space-y-1">
                 <div className="flex items-center space-x-2">
                   <Zap className="h-5 w-5 text-accent" />
-                  <h3 className="font-serif font-bold text-ink text-base">
+                  <h3 className="font-sans font-bold text-ink text-base">
                     SSRF-Guarded Outbound Webhooks
                   </h3>
                 </div>
@@ -2140,7 +2049,7 @@ export default function FlowGateApp() {
               </div>
               <button
                 onClick={() => setShowCreateWebhookModal(true)}
-                className="px-4 py-2 rounded-none bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold uppercase tracking-wider flex items-center space-x-1.5 transition-colors self-start md:self-center"
+                className="px-4 py-2 rounded-lg bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold  flex items-center space-x-1.5 transition-colors self-start md:self-center"
               >
                 <Plus className="h-4 w-4" />
                 <span>+ Register Webhook</span>
@@ -2148,9 +2057,9 @@ export default function FlowGateApp() {
             </div>
 
             {webhooks.length === 0 ? (
-              <div className="p-16 text-center bg-surface rounded-none border border-border-subtle space-y-3">
+              <div className="p-16 text-center bg-surface rounded-lg border border-border-subtle space-y-3">
                 <Zap className="h-10 w-10 mx-auto text-fg-muted" />
-                <h3 className="font-serif font-bold text-ink">No Webhook Subscriptions</h3>
+                <h3 className="font-sans font-bold text-ink">No Webhook Subscriptions</h3>
                 <p className="text-xs text-fg-muted max-w-sm mx-auto font-mono">
                   Subscribe third-party services, Slack bots, or internal APIs to approval events.
                 </p>
@@ -2160,7 +2069,7 @@ export default function FlowGateApp() {
                 {webhooks.map((sub) => (
                   <div
                     key={sub.id}
-                    className="p-5 rounded-none bg-surface border border-border-subtle space-y-3"
+                    className="p-5 rounded-lg bg-surface border border-border-subtle space-y-3"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-bold text-ink text-sm">{sub.name}</span>
@@ -2168,26 +2077,26 @@ export default function FlowGateApp() {
                         <button
                           onClick={() => handleTestPing(sub.id, sub.name)}
                           disabled={testingWebhookId === sub.id}
-                          className="px-2.5 py-1 rounded-none bg-canvas hover:bg-surface border border-border-subtle text-xs text-accent font-mono transition-colors"
+                          className="px-2.5 py-1 rounded-lg bg-canvas hover:bg-surface border border-border-subtle text-xs text-accent font-mono transition-colors"
                         >
                           Ping
                         </button>
                         <button
                           onClick={() => handleDeleteWebhook(sub.id, sub.name)}
-                          className="p-1.5 rounded-none hover:bg-rose-950/60 hover:text-rose-400 text-fg-muted transition-colors"
+                          className="p-1.5 rounded-lg hover:bg-rose-950/60 hover:text-rose-400 text-fg-muted transition-colors"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
-                    <div className="p-2 rounded-none bg-canvas border border-border-subtle font-mono text-xs text-ink truncate">
+                    <div className="p-2 rounded-lg bg-canvas border border-border-subtle font-mono text-xs text-ink truncate">
                       {sub.url}
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {sub.eventTypes.map((ev) => (
                         <span
                           key={ev}
-                          className="px-2 py-0.5 rounded-none text-[10px] font-mono bg-canvas text-ink border border-border-subtle uppercase"
+                          className="px-2 py-0.5 rounded-lg text-[10px] font-mono bg-canvas text-ink border border-border-subtle uppercase"
                         >
                           {ev}
                         </span>
@@ -2206,39 +2115,39 @@ export default function FlowGateApp() {
       {/* =================================================================== */}
       {selectedRequestId && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-surface border border-border-subtle rounded-none w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-6">
+          <div className="bg-surface border border-border-subtle rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-6">
             {!selectedRequestDetail ? (
               <div className="py-12 text-center text-fg-muted space-y-2 font-mono">
                 <RefreshCw className="h-6 w-6 animate-spin mx-auto text-accent" />
-                <p className="text-xs">[ LOADING REQUEST TELEMETRY... ]</p>
+                <p className="text-xs">[ Loading request… ]</p>
               </div>
             ) : (
               <>
                 <div className="flex items-start justify-between border-b border-border-subtle pb-4">
                   <div className="space-y-1">
                     <div className="flex items-center space-x-2">
-                      <span className="px-2 py-0.5 rounded-none text-[10px] font-mono font-bold uppercase tracking-wider bg-canvas text-accent border border-accent/40">
-                        [ {selectedRequestDetail.workflowName} ]
+                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold  bg-canvas text-accent border border-accent/40">
+                        {selectedRequestDetail.workflowName}
                       </span>
                       <span className="text-xs text-fg-muted font-mono">
                         {new Date(selectedRequestDetail.createdAt).toLocaleString()}
                       </span>
                     </div>
-                    <h3 className="text-lg font-serif font-bold text-ink">
+                    <h3 className="text-lg font-sans font-bold text-ink">
                       {selectedRequestDetail.title}
                     </h3>
                   </div>
                   <div className="flex items-center space-x-2">
                     <a
                       href={`/requests/${selectedRequestDetail.id}`}
-                      className="px-3 py-1.5 rounded-none bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold uppercase tracking-wider flex items-center space-x-1.5 transition-colors"
+                      className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold  flex items-center space-x-1.5 transition-colors"
                     >
                       <Activity className="h-3.5 w-3.5" />
-                      <span>Full Live DAG</span>
+                      <span>View workflow</span>
                     </a>
                     <button
                       onClick={() => setSelectedRequestId(null)}
-                      className="p-1.5 rounded-none text-fg-muted hover:text-ink hover:bg-canvas"
+                      className="p-1.5 rounded-lg text-fg-muted hover:text-ink hover:bg-canvas"
                     >
                       <X className="h-5 w-5" />
                     </button>
@@ -2259,7 +2168,7 @@ export default function FlowGateApp() {
                   Object.keys(selectedRequestDetail.requestData).length > 0 && (
                     <div className="p-3.5 bg-obsidian-950 rounded-xl text-xs text-slate-300 border border-white/[0.08] space-y-1.5">
                       <span className="text-[10px] uppercase font-bold text-aurora-cyan tracking-wider block">
-                        DAG Execution Parameters (Condition Routing Payload)
+                        Request details
                       </span>
                       <div className="flex flex-wrap gap-2">
                         {Object.entries(selectedRequestDetail.requestData).map(([k, v]) => (
@@ -2289,17 +2198,15 @@ export default function FlowGateApp() {
 
                 {/* Stepper Timeline */}
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Approval Steps
-                  </h4>
+                  <h4 className="text-xs font-bold  text-slate-400">Approval Steps</h4>
                   <div className="space-y-2">
                     {selectedRequestDetail.steps.map((step) => (
                       <div
                         key={step.id}
-                        className="p-3 rounded-none bg-canvas border border-border-subtle flex items-center justify-between text-xs font-mono"
+                        className="p-3 rounded-lg bg-canvas border border-border-subtle flex items-center justify-between text-xs font-mono"
                       >
                         <div className="flex items-center space-x-3">
-                          <span className="h-6 w-6 rounded-none bg-surface text-ink border border-border-subtle flex items-center justify-center font-bold text-[11px]">
+                          <span className="h-6 w-6 rounded-lg bg-surface text-ink border border-border-subtle flex items-center justify-center font-bold text-[11px]">
                             {step.stepOrder}
                           </span>
                           <div>
@@ -2310,8 +2217,8 @@ export default function FlowGateApp() {
                             </span>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded-none text-[10px] font-mono font-bold bg-surface border border-border-subtle text-ink uppercase">
-                          [ {step.status} ]
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-surface border border-border-subtle text-ink uppercase">
+                          {step.status}
                         </span>
                       </div>
                     ))}
@@ -2319,44 +2226,45 @@ export default function FlowGateApp() {
                 </div>
 
                 {/* Approver Action Panel */}
-                {(selectedRequestDetail.status === 'IN_PROGRESS' ||
-                  selectedRequestDetail.status === 'PENDING') && (
-                  <div className="p-4 rounded-none bg-canvas border border-border-subtle space-y-3 font-mono">
-                    <label className="block text-xs font-semibold text-ink uppercase tracking-wider">
-                      [ SIGN-OFF DECISION & REVIEW COMMENTS ]
-                    </label>
-                    <textarea
-                      value={actionComments}
-                      onChange={(e) => setActionComments(e.target.value)}
-                      placeholder="Add review feedback, compliance attestations, or rationale..."
-                      className="w-full bg-surface border border-border-subtle rounded-none p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20 placeholder:text-fg-subtle"
-                    />
-                    <div className="flex items-center justify-end space-x-2 pt-1">
-                      <button
-                        onClick={() => handleAction('REQUEST_CHANGES')}
-                        disabled={isExecutingAction}
-                        className="px-3.5 py-2 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-700/60 rounded-none text-xs font-semibold uppercase tracking-wider transition-colors"
-                      >
-                        Request Changes
-                      </button>
-                      <button
-                        onClick={() => handleAction('REJECT')}
-                        disabled={isExecutingAction}
-                        className="px-3.5 py-2 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700/60 rounded-none text-xs font-semibold uppercase tracking-wider transition-colors"
-                      >
-                        Reject
-                      </button>
-                      <button
-                        onClick={() => handleAction('APPROVE')}
-                        disabled={isExecutingAction}
-                        className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-none text-xs font-semibold uppercase tracking-wider transition-all flex items-center space-x-1"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        <span>Authorize Approval</span>
-                      </button>
+                {selectedRequestDetail.requestedById !== auth.user.id &&
+                  (selectedRequestDetail.status === 'IN_PROGRESS' ||
+                    selectedRequestDetail.status === 'PENDING') && (
+                    <div className="p-4 rounded-lg bg-canvas border border-border-subtle space-y-3 font-mono">
+                      <label className="block text-xs font-semibold text-ink ">
+                        Sign-off decision & review comments
+                      </label>
+                      <textarea
+                        value={actionComments}
+                        onChange={(e) => setActionComments(e.target.value)}
+                        placeholder="Add review feedback, compliance attestations, or rationale..."
+                        className="w-full bg-surface border border-border-subtle rounded-lg p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20 placeholder:text-fg-subtle"
+                      />
+                      <div className="flex items-center justify-end space-x-2 pt-1">
+                        <button
+                          onClick={() => handleAction('REQUEST_CHANGES')}
+                          disabled={isExecutingAction}
+                          className="px-3.5 py-2 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-700/60 rounded-lg text-xs font-semibold  transition-colors"
+                        >
+                          Request Changes
+                        </button>
+                        <button
+                          onClick={() => handleAction('REJECT')}
+                          disabled={isExecutingAction}
+                          className="px-3.5 py-2 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700/60 rounded-lg text-xs font-semibold  transition-colors"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          onClick={() => handleAction('APPROVE')}
+                          disabled={isExecutingAction}
+                          className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-xs font-semibold  transition-all flex items-center space-x-1"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Authorize Approval</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
               </>
             )}
           </div>
@@ -2368,12 +2276,12 @@ export default function FlowGateApp() {
       {/* =================================================================== */}
       {showCreateRequestModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-surface border border-border-subtle rounded-none w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
+          <div className="bg-surface border border-border-subtle rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <h3 className="font-serif font-bold text-base text-ink">Create Approval Request</h3>
+              <h3 className="font-sans font-bold text-base text-ink">Create Approval Request</h3>
               <button
                 onClick={() => setShowCreateRequestModal(false)}
-                className="p-1 rounded-none text-fg-muted hover:text-ink"
+                className="p-1 rounded-lg text-fg-muted hover:text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2381,13 +2289,13 @@ export default function FlowGateApp() {
 
             <form onSubmit={handleCreateRequest} className="space-y-4">
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
-                  Workflow Definition
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
+                  Workflow
                 </label>
                 <select
                   value={newRequestWorkflowId}
                   onChange={(e) => setNewRequestWorkflowId(e.target.value)}
-                  className="w-full bg-canvas border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                 >
                   {workflows
                     .filter((w) => w.status === 'ACTIVE')
@@ -2400,7 +2308,7 @@ export default function FlowGateApp() {
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                   Request Title
                 </label>
                 <input
@@ -2408,35 +2316,37 @@ export default function FlowGateApp() {
                   value={newRequestTitle}
                   onChange={(e) => setNewRequestTitle(e.target.value)}
                   required
-                  placeholder="e.g. Purchase 4x H100 GPUs for AI cluster"
-                  className="w-full bg-canvas border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-sans"
+                  placeholder="e.g. New servers for Engineering"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-sans"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
-                  Description / Justification
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
+                  Why is this needed?
                 </label>
                 <textarea
                   value={newRequestDesc}
                   onChange={(e) => setNewRequestDesc(e.target.value)}
-                  placeholder="Detailed business context and ROI..."
-                  className="w-full bg-canvas border border-border-subtle rounded-none p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20"
+                  placeholder="Explain how the team will use this purchase"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20"
                 />
               </div>
 
+              {actionError && (
+                <p role="alert" className="text-sm text-danger">
+                  {actionError}
+                </p>
+              )}
               {/* Dynamic DAG Input Schema Parameters */}
               {inputSchema?.fields && inputSchema.fields.length > 0 && (
-                <div className="p-4 rounded-none bg-canvas border border-border-subtle space-y-3 font-mono">
+                <div className="p-4 rounded-lg bg-canvas border border-border-subtle space-y-3 font-mono">
                   <div className="flex items-center space-x-2">
                     <GitBranch className="h-4 w-4 text-accent" />
-                    <span className="text-xs font-bold text-ink uppercase tracking-wider">
-                      Workflow Input Parameters
-                    </span>
+                    <span className="text-xs font-bold text-ink ">Request details</span>
                   </div>
                   <p className="text-[11px] text-fg-muted">
-                    This workflow evaluates runtime condition expressions. Values provided below
-                    drive DAG branch selection.
+                    These details determine who reviews your request.
                   </p>
                   <div className="space-y-3 pt-1">
                     {inputSchema.fields.map((field) => (
@@ -2464,7 +2374,7 @@ export default function FlowGateApp() {
                               }))
                             }
                             required={field.required}
-                            className="w-full bg-surface border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                           />
                         ) : field.type === 'STRING' &&
                           ((field.allowedValues && field.allowedValues.length > 0) ||
@@ -2481,7 +2391,7 @@ export default function FlowGateApp() {
                                 [field.name]: e.target.value,
                               }))
                             }
-                            className="w-full bg-surface border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                           >
                             {(field.allowedValues || (field as any).options).map((opt: string) => (
                               <option key={opt} value={opt}>
@@ -2490,7 +2400,7 @@ export default function FlowGateApp() {
                             ))}
                           </select>
                         ) : field.type === 'BOOLEAN' ? (
-                          <label className="flex items-center space-x-2 cursor-pointer mt-1 bg-surface border border-border-subtle p-2.5 rounded-none font-mono">
+                          <label className="flex items-center space-x-2 cursor-pointer mt-1 bg-surface border border-border-subtle p-2.5 rounded-lg font-mono">
                             <input
                               type="checkbox"
                               checked={!!newRequestData[field.name]}
@@ -2500,7 +2410,7 @@ export default function FlowGateApp() {
                                   [field.name]: e.target.checked,
                                 }))
                               }
-                              className="rounded-none bg-canvas border-border-subtle text-accent focus:ring-0"
+                              className="rounded-lg bg-canvas border-border-subtle text-accent focus:ring-0"
                             />
                             <span className="text-xs text-ink">
                               {newRequestData[field.name] ? 'Enabled / Yes' : 'Disabled / No'}
@@ -2517,7 +2427,7 @@ export default function FlowGateApp() {
                               }))
                             }
                             required={field.required}
-                            className="w-full bg-surface border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                           />
                         )}
                       </div>
@@ -2530,15 +2440,16 @@ export default function FlowGateApp() {
                 <button
                   type="button"
                   onClick={() => setShowCreateRequestModal(false)}
-                  className="px-3.5 py-2 rounded-none text-xs font-semibold uppercase tracking-wider text-fg-muted hover:text-ink"
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold  text-fg-muted hover:text-ink"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-none text-xs font-semibold uppercase tracking-wider transition-colors"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-xs font-semibold  transition-colors"
                 >
-                  Submit for Approval
+                  {submitting ? 'Submitting…' : 'Submit for Approval'}
                 </button>
               </div>
             </form>
@@ -2551,17 +2462,17 @@ export default function FlowGateApp() {
       {/* =================================================================== */}
       {showCreateDelegationModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-surface border border-border-subtle rounded-none w-full max-w-md shadow-2xl p-6 space-y-5 font-mono">
+          <div className="bg-surface border border-border-subtle rounded-lg w-full max-w-md shadow-2xl p-6 space-y-5 font-mono">
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
               <div className="flex items-center space-x-2">
                 <UserCheck className="h-5 w-5 text-accent" />
-                <h3 className="font-serif font-bold text-base text-ink">
+                <h3 className="font-sans font-bold text-base text-ink">
                   New Out-of-Office Delegation
                 </h3>
               </div>
               <button
                 onClick={() => setShowCreateDelegationModal(false)}
-                className="p-1 rounded-none text-fg-muted hover:text-ink"
+                className="p-1 rounded-lg text-fg-muted hover:text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2569,14 +2480,14 @@ export default function FlowGateApp() {
 
             <form onSubmit={handleCreateDelegation} className="space-y-4">
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                   Designated Colleague (Delegatee) *
                 </label>
                 <select
                   value={newDelegateeId}
                   onChange={(e) => setNewDelegateeId(e.target.value)}
                   required
-                  className="w-full bg-canvas border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                 >
                   {colleagues.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -2587,13 +2498,13 @@ export default function FlowGateApp() {
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                   Workflow Scope
                 </label>
                 <select
                   value={newDelegationWorkflowId}
                   onChange={(e) => setNewDelegationWorkflowId(e.target.value)}
-                  className="w-full bg-canvas border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                 >
                   <option value="">All Organization Workflows (Universal)</option>
                   {workflows
@@ -2608,7 +2519,7 @@ export default function FlowGateApp() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                     Start Date & Time *
                   </label>
                   <input
@@ -2616,11 +2527,11 @@ export default function FlowGateApp() {
                     value={newDelegationStartDate}
                     onChange={(e) => setNewDelegationStartDate(e.target.value)}
                     required
-                    className="w-full bg-canvas border border-border-subtle rounded-none px-2.5 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                    className="w-full bg-canvas border border-border-subtle rounded-lg px-2.5 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                     End Date & Time *
                   </label>
                   <input
@@ -2628,20 +2539,20 @@ export default function FlowGateApp() {
                     value={newDelegationEndDate}
                     onChange={(e) => setNewDelegationEndDate(e.target.value)}
                     required
-                    className="w-full bg-canvas border border-border-subtle rounded-none px-2.5 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                    className="w-full bg-canvas border border-border-subtle rounded-lg px-2.5 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                   Reason / Context
                 </label>
                 <textarea
                   value={newDelegationReason}
                   onChange={(e) => setNewDelegationReason(e.target.value)}
                   placeholder="e.g. Attending conference, PTO..."
-                  className="w-full bg-canvas border border-border-subtle rounded-none p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20"
                 />
               </div>
 
@@ -2649,14 +2560,14 @@ export default function FlowGateApp() {
                 <button
                   type="button"
                   onClick={() => setShowCreateDelegationModal(false)}
-                  className="px-3.5 py-2 rounded-none text-xs font-semibold uppercase tracking-wider text-fg-muted hover:text-ink"
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold  text-fg-muted hover:text-ink"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingDelegation}
-                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-none text-xs font-semibold uppercase tracking-wider transition-colors disabled:opacity-50"
+                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-xs font-semibold  transition-colors disabled:opacity-50"
                 >
                   {isSubmittingDelegation ? 'Saving...' : 'Authorize Delegation'}
                 </button>
@@ -2671,12 +2582,12 @@ export default function FlowGateApp() {
       {/* =================================================================== */}
       {showCreateWorkflowModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-surface border border-border-subtle rounded-none w-full max-w-lg shadow-2xl p-6 space-y-5">
+          <div className="bg-surface border border-border-subtle rounded-lg w-full max-w-lg shadow-2xl p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <h3 className="font-serif font-bold text-base text-ink">Create Quick Workflow</h3>
+              <h3 className="font-sans font-bold text-base text-ink">Create Quick Workflow</h3>
               <button
                 onClick={() => setShowCreateWorkflowModal(false)}
-                className="p-1 rounded-none text-fg-muted hover:text-ink"
+                className="p-1 rounded-lg text-fg-muted hover:text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2684,7 +2595,7 @@ export default function FlowGateApp() {
 
             <form onSubmit={handleCreateWorkflow} className="space-y-4">
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                   Workflow Name
                 </label>
                 <input
@@ -2693,19 +2604,19 @@ export default function FlowGateApp() {
                   onChange={(e) => setNewWorkflowName(e.target.value)}
                   required
                   placeholder="e.g. Cloud Infrastructure Provisioning"
-                  className="w-full bg-canvas border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-sans"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-sans"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                   Description
                 </label>
                 <textarea
                   value={newWorkflowDesc}
                   onChange={(e) => setNewWorkflowDesc(e.target.value)}
                   placeholder="Purpose and SLA expectations..."
-                  className="w-full bg-canvas border border-border-subtle rounded-none p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20"
                 />
               </div>
 
@@ -2713,13 +2624,13 @@ export default function FlowGateApp() {
                 <button
                   type="button"
                   onClick={() => setShowCreateWorkflowModal(false)}
-                  className="px-3.5 py-2 rounded-none text-xs font-semibold uppercase tracking-wider text-fg-muted hover:text-ink"
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold  text-fg-muted hover:text-ink"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-none text-xs font-semibold uppercase tracking-wider transition-colors"
+                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-xs font-semibold  transition-colors"
                 >
                   Create Workflow
                 </button>
@@ -2734,12 +2645,12 @@ export default function FlowGateApp() {
       {/* =================================================================== */}
       {showCreateWebhookModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-surface border border-border-subtle rounded-none w-full max-w-md shadow-2xl p-6 space-y-5">
+          <div className="bg-surface border border-border-subtle rounded-lg w-full max-w-md shadow-2xl p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <h3 className="font-serif font-bold text-base text-ink">Register Webhook</h3>
+              <h3 className="font-sans font-bold text-base text-ink">Register Webhook</h3>
               <button
                 onClick={() => setShowCreateWebhookModal(false)}
-                className="p-1 rounded-none text-fg-muted hover:text-ink"
+                className="p-1 rounded-lg text-fg-muted hover:text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2747,21 +2658,19 @@ export default function FlowGateApp() {
 
             <form onSubmit={handleCreateWebhook} className="space-y-4">
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
-                  Name
-                </label>
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">Name</label>
                 <input
                   type="text"
                   value={newWebhookName}
                   onChange={(e) => setNewWebhookName(e.target.value)}
                   required
                   placeholder="e.g. Slack Approval Bot"
-                  className="w-full bg-canvas border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-sans"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-sans"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink uppercase tracking-wider mb-1">
+                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
                   Target Endpoint URL
                 </label>
                 <input
@@ -2770,7 +2679,7 @@ export default function FlowGateApp() {
                   onChange={(e) => setNewWebhookUrl(e.target.value)}
                   required
                   placeholder="https://api.example.com/webhooks"
-                  className="w-full bg-canvas border border-border-subtle rounded-none px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
                 />
               </div>
 
@@ -2778,14 +2687,14 @@ export default function FlowGateApp() {
                 <button
                   type="button"
                   onClick={() => setShowCreateWebhookModal(false)}
-                  className="px-3.5 py-2 rounded-none text-xs font-semibold uppercase tracking-wider text-fg-muted hover:text-ink"
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold  text-fg-muted hover:text-ink"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingWebhook}
-                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-none text-xs font-semibold uppercase tracking-wider transition-colors disabled:opacity-50"
+                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-xs font-semibold  transition-colors disabled:opacity-50"
                 >
                   {isSubmittingWebhook ? 'Saving...' : 'Register Webhook'}
                 </button>
@@ -2798,18 +2707,18 @@ export default function FlowGateApp() {
       {/* Secret Display Modal */}
       {createdWebhookSecret && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-surface border border-border-subtle rounded-none w-full max-w-md shadow-2xl p-6 space-y-4 font-mono">
-            <h3 className="font-serif font-bold text-base text-ink">Webhook HMAC Secret</h3>
+          <div className="bg-surface border border-border-subtle rounded-lg w-full max-w-md shadow-2xl p-6 space-y-4 font-mono">
+            <h3 className="font-sans font-bold text-base text-ink">Webhook HMAC Secret</h3>
             <p className="text-xs text-fg-muted">
               Save this secret key. It will not be shown again.
             </p>
-            <div className="p-3 bg-canvas border border-border-subtle rounded-none font-mono text-xs text-accent break-all">
+            <div className="p-3 bg-canvas border border-border-subtle rounded-lg font-mono text-xs text-accent break-all">
               {createdWebhookSecret.secret}
             </div>
             <div className="flex justify-end">
               <button
                 onClick={() => setCreatedWebhookSecret(null)}
-                className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-none text-xs font-semibold uppercase tracking-wider"
+                className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-xs font-semibold "
               >
                 Done
               </button>
@@ -2823,10 +2732,10 @@ export default function FlowGateApp() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end">
           <div className="w-full max-w-md h-full bg-surface border-l border-border-subtle p-6 space-y-4 overflow-y-auto">
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <h3 className="font-serif font-bold text-base text-ink">Outbound Notifications</h3>
+              <h3 className="font-sans font-bold text-base text-ink">Outbound Notifications</h3>
               <button
                 onClick={() => setShowNotificationsDrawer(false)}
-                className="p-1 rounded-none text-fg-muted hover:text-ink"
+                className="p-1 rounded-lg text-fg-muted hover:text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2844,7 +2753,7 @@ export default function FlowGateApp() {
                 {notifications.map((n) => (
                   <div
                     key={n.id}
-                    className="p-3 rounded-none bg-canvas border border-border-subtle text-xs space-y-1 font-mono"
+                    className="p-3 rounded-lg bg-canvas border border-border-subtle text-xs space-y-1 font-mono"
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] text-accent uppercase font-bold">
