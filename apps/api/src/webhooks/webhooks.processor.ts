@@ -11,7 +11,11 @@ export interface WebhookJobData {
   deliveryId: string;
 }
 
-@Processor(QUEUE_WEBHOOKS, { concurrency: 5 })
+@Processor(QUEUE_WEBHOOKS, {
+  concurrency: 5,
+  autorun: process.env.FLOWGATE_SERVERLESS !== '1',
+  lockDuration: 60000,
+})
 export class WebhooksProcessor extends WorkerHost {
   private readonly logger = new Logger(WebhooksProcessor.name);
 

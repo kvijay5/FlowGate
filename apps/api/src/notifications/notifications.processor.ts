@@ -11,7 +11,11 @@ export interface NotificationJobData {
   idempotencyKey: string;
 }
 
-@Processor(QUEUE_NOTIFICATIONS, { concurrency: 5 })
+@Processor(QUEUE_NOTIFICATIONS, {
+  concurrency: 5,
+  autorun: process.env.FLOWGATE_SERVERLESS !== '1',
+  lockDuration: 60000,
+})
 export class NotificationsProcessor extends WorkerHost {
   private readonly logger = new Logger(NotificationsProcessor.name);
 

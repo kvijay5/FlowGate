@@ -3,9 +3,9 @@ import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
-async function bootstrap() {
+export async function createApp() {
   const logger = new Logger('FlowGateAPI');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { abortOnError: false });
 
   const expressApp = app.getHttpAdapter().getInstance();
   expressApp.set('trust proxy', 1);
@@ -68,6 +68,12 @@ async function bootstrap() {
     customSiteTitle: 'FlowGate API Documentation',
   });
 
+  return app;
+}
+
+async function bootstrap() {
+  const logger = new Logger('FlowGateAPI');
+  const app = await createApp();
   const port = process.env.API_PORT || process.env.PORT || 4000;
   await app.listen(port, '0.0.0.0');
   logger.log(`FlowGate API is running on port: ${port}`);
@@ -75,4 +81,4 @@ async function bootstrap() {
   logger.log(`OpenAPI documentation available at: /api/docs`);
 }
 
-bootstrap();
+if (require.main === module) void bootstrap();

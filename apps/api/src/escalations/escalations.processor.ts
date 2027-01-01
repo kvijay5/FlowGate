@@ -22,7 +22,11 @@ export interface StepJobData {
   escalationReason?: string;
 }
 
-@Processor(QUEUE_ESCALATIONS, { concurrency: 5 })
+@Processor(QUEUE_ESCALATIONS, {
+  concurrency: 5,
+  autorun: process.env.FLOWGATE_SERVERLESS !== '1',
+  lockDuration: 60000,
+})
 export class EscalationsProcessor extends WorkerHost {
   private readonly logger = new Logger(EscalationsProcessor.name);
 

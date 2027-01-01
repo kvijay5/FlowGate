@@ -18,11 +18,12 @@ import { PrismaModule } from '../prisma/prisma.module';
         const parsed = new URL(redisUrl);
         return {
           connection: {
+            ...(parsed.protocol === 'rediss:' ? { tls: { servername: parsed.hostname } } : {}),
             host: parsed.hostname || 'localhost',
             port: parseInt(parsed.port || '6379', 10),
             username: parsed.username || undefined,
             password: parsed.password || undefined,
-            db: parsed.pathname ? parseInt(parsed.pathname.slice(1) || '0', 10) : 0,
+            db: parsed.pathname.length > 1 ? parseInt(parsed.pathname.slice(1) || '0', 10) : 0,
             maxRetriesPerRequest: null, // Required by BullMQ
             enableReadyCheck: false,
           },

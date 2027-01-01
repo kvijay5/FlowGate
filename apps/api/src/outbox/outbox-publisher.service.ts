@@ -33,6 +33,7 @@ export class OutboxPublisherService
   ) {}
 
   onApplicationBootstrap() {
+    if (process.env.FLOWGATE_SERVERLESS === '1') return;
     this.logger.log('Starting Outbox Publisher background scheduler...');
     // Initial recovery sweep to claim any pending or stalled events from restarts
     this.trigger();
@@ -72,6 +73,8 @@ export class OutboxPublisherService
    * Triggers an immediate publishing sweep (e.g. called right after a business tx commits).
    */
   trigger() {
+    // The function drains committed events after the HTTP response.
+    if (process.env.FLOWGATE_SERVERLESS === '1') return;
     if (this.isProcessing) return;
     this.processBatch().catch((err) => {
       this.logger.error(`Outbox batch publishing error: ${err.message}`, err.stack);

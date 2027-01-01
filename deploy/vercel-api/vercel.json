@@ -1,0 +1,14 @@
+{
+  "framework": null,
+  "regions": ["iad1"],
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm build:api && mkdir -p public",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "includeFiles": "node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**"
+    }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}
