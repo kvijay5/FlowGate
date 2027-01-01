@@ -36,7 +36,7 @@ export function PersonaMenu({ currentEmail, onPersonaSwitched }: PersonaMenuProp
     setSwitching(true);
     setIsOpen(false);
     try {
-      await api.login(persona.tenantSlug, persona.email, persona.password || 'FlowGatePass123!');
+      await api.demoLogin(persona.tenantSlug, persona.email);
       if (onPersonaSwitched) {
         onPersonaSwitched(persona);
       } else {

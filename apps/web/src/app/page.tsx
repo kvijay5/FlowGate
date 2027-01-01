@@ -27,7 +27,7 @@ import {
   Filter,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { PurchaseGuide } from './PurchaseGuide';
+import { PurchaseGuide, Tracker } from './PurchaseGuide';
 import desk from './dashboard.module.css';
 import styles from './landing.module.css';
 import {
@@ -210,15 +210,22 @@ const DEMO_PERSONAS: DemoPersona[] = [
   },
 ];
 
-const DEFAULT_DEV_PASSWORD = process.env.NEXT_PUBLIC_DEV_PASSWORD || 'FlowGatePass123!';
-
+const charlie = DEMO_PERSONAS.find((p) => p.id === 'acme-engineer')!;
+const inAcme = (slug?: string) => slug?.startsWith('visit-acme-corp-');
 export default function FlowGateApp() {
   // Auth state
   const [auth, setAuth] = useState<AuthResponse | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [loginSlug, setLoginSlug] = useState('acme-corp');
-  const [loginEmail, setLoginEmail] = useState('admin@acme.com');
-  const [loginPassword, setLoginPassword] = useState(DEFAULT_DEV_PASSWORD);
+  const [loginSlug, setLoginSlug] = useState('');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [outcome, setOutcome] = useState('');
+  const [opening, setOpening] = useState(false);
+  const [scenario, setScenario] = useState(false);
+  const [guidedForm, setGuidedForm] = useState(false);
+  const [rejectPath, setRejectPath] = useState(false);
+  const [notice, setNotice] = useState(false);
+  const prefill = React.useRef(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
   const [launchingPersonaId, setLaunchingPersonaId] = useState<string | null>(null);
@@ -360,18 +367,31 @@ export default function FlowGateApp() {
       })
       .catch(() => setApiHealth('offline'));
 
-    const saved = getStoredAuth();
+    let saved = getStoredAuth();
+    if (
+      saved &&
+      DEMO_PERSONAS.some(
+        (p) => p.tenantSlug === saved?.tenant.slug && p.email === saved?.user.email,
+      ) &&
+      !sessionStorage.getItem('manual-login')
+    ) {
+      // Retire sessions created by the old, shared demo.
+      setStoredAuth(null);
+      saved = null;
+    }
     if (saved) {
       setAuth(saved);
-      if (
-        saved.tenant.slug === 'acme-corp' &&
-        DEMO_PERSONAS.some((p) => p.email === saved.user.email)
-      ) {
+      if (inAcme(saved.tenant.slug) && DEMO_PERSONAS.some((p) => p.email === saved?.user.email)) {
         if (saved.user.role === 'REQUESTER') setRequestFilter('mine');
+        setRejectPath(sessionStorage.getItem('flowgate-reject') === 'yes');
         setGuidedId(sessionStorage.getItem('flowgate-demo-request'));
       }
       api.getProfile().catch((err: any) => {
-        if (err instanceof ApiError && err.statusCode === 401) {
+        if (
+          err instanceof ApiError &&
+          err.statusCode === 401 &&
+          (!getStoredAuth() || getStoredAuth()?.accessToken === saved?.accessToken)
+        ) {
           setStoredAuth(null);
           setAuth(null);
           setLoginError('Your session has expired. Please sign in again.');
@@ -427,7 +447,12 @@ export default function FlowGateApp() {
     const version = ++counter.current;
     setDataLoading(true);
     api
-      .getRequests({ filter: requestFilter, search: query || undefined, limit: 50 })
+      .getRequests({
+        filter: requestFilter,
+        status: outcome || undefined,
+        search: query || undefined,
+        limit: 50,
+      })
       .then((result) => {
         if (version === listVersion.current) setRequests(result.data);
       })
@@ -440,7 +465,17 @@ export default function FlowGateApp() {
     return () => {
       ++counter.current;
     };
-  }, [auth, requestFilter, query, refresh, inboxRefresh, activeTab, overviewOpen, reportLoadError]);
+  }, [
+    auth,
+    requestFilter,
+    outcome,
+    query,
+    refresh,
+    inboxRefresh,
+    activeTab,
+    overviewOpen,
+    reportLoadError,
+  ]);
 
   useEffect(() => {
     if (!auth) return;
@@ -502,7 +537,7 @@ export default function FlowGateApp() {
 
   // Restore a guide after reload. A confirmed write already includes the current steps.
   useEffect(() => {
-    if (!auth || !guidedId || auth.tenant.slug !== 'acme-corp') return;
+    if (!auth || !guidedId || !inAcme(auth.tenant.slug)) return;
     if (seededGuide.current === guidedId) {
       seededGuide.current = null;
       return;
@@ -581,6 +616,32 @@ export default function FlowGateApp() {
     (selectedWorkflow?.configuration?.nodes?.find((n) => n.type === 'TRIGGER')?.config as any)
       ?.inputSchema;
 
+  useEffect(() => {
+    if (!opening || !auth || loadingWorkflows || !newRequestWorkflowId) return;
+    setOpening(false);
+    prefill.current = true;
+    setGuidedForm(true);
+    setShowCreateRequestModal(true);
+  }, [opening, auth, loadingWorkflows, newRequestWorkflowId]);
+  useEffect(() => {
+    if (!auth) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      api
+        .getNotifications(1, 1)
+        .then((res) => {
+          if (alive)
+            setNotice(
+              !!res.data[0] && sessionStorage.getItem('seen-' + auth.user.id) !== res.data[0].id,
+            );
+        })
+        .catch(() => {});
+    }, 700);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [auth, inboxRefresh, refresh]);
   // Initialize or reset dynamic input fields when workflow changes
   useEffect(() => {
     if (!showCreateRequestModal) return;
@@ -598,6 +659,12 @@ export default function FlowGateApp() {
             field.allowedValues && field.allowedValues.length > 0 ? field.allowedValues[0] : '';
         }
       }
+      if (prefill.current) {
+        prefill.current = false;
+        setNewRequestTitle('New servers for Engineering');
+        setNewRequestDesc('We need four servers to run our new software.');
+        Object.assign(defaults, { amount: 145000, department: 'Engineering', vendorRisk: 'LOW' });
+      }
       setNewRequestData(defaults);
     } else {
       setNewRequestData({});
@@ -613,6 +680,7 @@ export default function FlowGateApp() {
     setLoginError(null);
     try {
       const res = await api.login(loginSlug.trim(), loginEmail.trim(), loginPassword);
+      sessionStorage.setItem('manual-login', '1');
       setAuth(res);
       setActionSuccess(`Authenticated as ${res.user.name} (${res.tenant.name})`);
     } catch (err: any) {
@@ -622,12 +690,16 @@ export default function FlowGateApp() {
     }
   };
 
-  const handleLaunchPersona = async (persona: DemoPersona) => {
+  const handleLaunchPersona = async (persona: DemoPersona, start = false) => {
     if (launchingPersonaId || isExecutingAction || submitting) return;
     setLaunchingPersonaId(persona.id);
     setLoginError(null);
     try {
-      const res = await api.login(persona.tenantSlug, persona.email, DEFAULT_DEV_PASSWORD);
+      const res = await api.demoLogin(persona.tenantSlug, persona.email);
+      setOpening(start);
+      setOutcome('');
+      setScenario(false);
+      setNotice(false);
       ++listVersion.current;
       ++guideVersion.current;
       setSelectedRequestId(null);
@@ -656,7 +728,11 @@ export default function FlowGateApp() {
         !auth ||
         auth.tenant.id !== res.tenant.id ||
         persona.tenantSlug !== 'acme-corp' ||
-        !DEMO_PERSONAS.some((p) => p.email === auth.user.email && p.tenantSlug === auth.tenant.slug)
+        !DEMO_PERSONAS.some(
+          (p) =>
+            p.email === auth.user.email &&
+            auth.tenant.slug.startsWith('visit-' + p.tenantSlug + '-'),
+        )
       ) {
         setGuided(null);
         setGuidedId(null);
@@ -676,6 +752,14 @@ export default function FlowGateApp() {
   };
 
   const handleLogout = () => {
+    sessionStorage.removeItem('flowgate-visit');
+    sessionStorage.removeItem('flowgate-reject');
+    sessionStorage.removeItem('flowgate-demo-request');
+    setOpening(false);
+    setGuidedForm(false);
+    setRejectPath(false);
+    setScenario(false);
+    sessionStorage.removeItem('manual-login');
     api.logout();
     ++listVersion.current;
     ++guideVersion.current;
@@ -693,6 +777,7 @@ export default function FlowGateApp() {
     action: 'APPROVE' | 'REJECT' | 'REQUEST_CHANGES',
     requestId?: string,
     stepId?: string,
+    reason?: string,
   ) => {
     const targetId = requestId || selectedRequestId;
     if (!targetId || launchingPersonaId || isExecutingAction) return;
@@ -702,7 +787,7 @@ export default function FlowGateApp() {
       const updated = await api.submitAction(
         targetId,
         action,
-        requestId ? undefined : actionComments,
+        requestId ? reason : actionComments,
         stepId,
       );
       if (selectedRequestId === targetId) {
@@ -713,11 +798,13 @@ export default function FlowGateApp() {
       if (updated.id === guidedId) setGuided(updated);
       setRequests((rows) => rows.map((row) => (row.id === updated.id ? updated : row)));
       setActionSuccess(
-        updated.status === 'APPROVED'
-          ? 'Request approved.'
-          : action === 'APPROVE'
-            ? 'Decision recorded. More reviews are needed.'
-            : 'Decision recorded.',
+        updated.id === guidedId
+          ? null
+          : updated.status === 'APPROVED'
+            ? 'Request approved.'
+            : action === 'APPROVE'
+              ? 'Decision recorded. More reviews are needed.'
+              : 'Decision recorded.',
       );
 
       if (action === 'APPROVE' && targetId !== guidedId) {
@@ -768,10 +855,14 @@ export default function FlowGateApp() {
         requestData: Object.keys(newRequestData).length > 0 ? newRequestData : undefined,
       });
       const follow =
-        auth?.tenant.slug === 'acme-corp' &&
+        inAcme(auth?.tenant.slug) &&
+        auth &&
         auth.user.email === 'engineer@acme.com' &&
         created.steps.some((step) => step.nodeId === 'node_parallel') &&
         created.steps.some((step) => step.nodeId === 'node_legal');
+      setOutcome('');
+      setRejectPath(!!follow && scenario);
+      sessionStorage.setItem('flowgate-reject', follow && scenario ? 'yes' : 'no');
       seededGuide.current = follow ? created.id : null;
       ++guideVersion.current;
       setGuidedId(follow ? created.id : null);
@@ -789,7 +880,7 @@ export default function FlowGateApp() {
       setNewRequestTitle('');
       setNewRequestDesc('');
       setNewRequestData({});
-      setActionSuccess('Approval request submitted successfully');
+      setActionSuccess(follow ? null : 'Request submitted.');
       setInboxRefresh((value) => value + 1);
     } catch (err: any) {
       setActionError(err.message || 'Failed to create request');
@@ -987,6 +1078,8 @@ export default function FlowGateApp() {
     setNotificationsLoading(true);
     try {
       const res = await api.getNotifications(1, 20);
+      if (auth && res.data[0]) sessionStorage.setItem('seen-' + auth.user.id, res.data[0].id);
+      setNotice(false);
       setNotifications(res.data);
     } catch (err: any) {
       setActionError(err.message || 'Failed to load notifications');
@@ -1083,9 +1176,13 @@ export default function FlowGateApp() {
               what’s holding up a decision.
             </p>
             <div className={styles.actions}>
-              <a href="#demo">
-                Try the demo <ArrowRight size={18} />
-              </a>
+              <button
+                className={styles.start}
+                disabled={!!launchingPersonaId}
+                onClick={() => void handleLaunchPersona(charlie, true)}
+              >
+                {launchingPersonaId ? 'Opening…' : 'Start guided demo'} <ArrowRight size={17} />
+              </button>
               <button
                 className={styles.preview}
                 onClick={() => {
@@ -1098,6 +1195,10 @@ export default function FlowGateApp() {
                 </span>
               </button>
             </div>
+            <a className={styles.explore} href="#demo">
+              Explore freely <ArrowRight size={15} />
+            </a>
+            {loginError && <div role="alert">{loginError}</div>}
           </div>
           <HeroArt />
         </section>
@@ -1119,11 +1220,15 @@ export default function FlowGateApp() {
             poster="/tutorial-cover.jpg"
             src="/flowgate.mp4?v=dashboard-2"
           />
+          <div className="px-4 py-3 text-sm">
+            Choose <b>Explore freely</b> to follow the video, or <b>Start guided demo</b> to open
+            the filled request.
+          </div>
           <details>
             <summary>How to submit and approve a request</summary>
             <ol className="mt-4 list-decimal space-y-2 pl-5">
               <li>
-                Click <b>Try the demo</b> and choose <b>Charlie Dev</b>.
+                Click <b>Explore freely</b> and choose <b>Charlie Dev</b>.
               </li>
               <li>
                 Click <b>New Request</b> and select the workflow that starts with “Enterprise
@@ -1161,8 +1266,8 @@ export default function FlowGateApp() {
           <div>
             <h2>Choose a demo role</h2>
             <p>
-              Start as Charlie to request a purchase. Switch to Alice and Linda to review it, then
-              return to Charlie to see the decision.
+              Choose a role to explore your private demo. Switch roles to see the same request from
+              each person’s perspective. Use sample data only.
             </p>
             <a href={getApiHealthUrl()}>Demo status · {apiHealth}</a>
           </div>
@@ -1191,6 +1296,38 @@ export default function FlowGateApp() {
                   {launchingPersonaId === persona.id ? 'Opening…' : <ArrowRight size={18} />}
                 </button>
               ))}
+          </div>
+        </section>
+        <section className={styles.engineering} aria-label="Under the hood">
+          <div>
+            <h2>Under the hood</h2>
+            <p>
+              One purchase can need several reviewers. FlowGate checks who can vote and records each
+              decision, even when two people respond at once.
+            </p>
+            <a href="https://github.com/kvijay5/FlowGate">
+              Explore the code <ExternalLink size={15} />
+            </a>
+          </div>
+          <div className={styles.diagram} aria-label="System architecture">
+            <div>
+              <b>Next.js</b>
+              <small>Vercel · Request dashboard</small>
+            </div>
+            <div>
+              <b>NestJS</b>
+              <small>Role checks, workspace isolation and routing</small>
+            </div>
+            <div>
+              <div>
+                <b>Neon Postgres</b>
+                <small>Transactions and audit history</small>
+              </div>
+              <div>
+                <b>Upstash</b>
+                <small>Notifications and retries</small>
+              </div>
+            </div>
           </div>
         </section>
         <footer>
@@ -1261,6 +1398,7 @@ export default function FlowGateApp() {
             }}
           >
             <summary
+              className={notice ? desk.notice : undefined}
               onClick={(e) => {
                 if (
                   !e.currentTarget.closest('details')?.open &&
@@ -1287,29 +1425,53 @@ export default function FlowGateApp() {
             >
               <b>{auth.tenant.name}</b>
               <button onClick={() => setActiveTab('requests')}>Requests</button>
-              <button onClick={() => setActiveTab('workflows')}>Workflows</button>
-              <button onClick={() => setActiveTab('delegations')}>Delegations</button>
-              {(auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN') && (
-                <button
-                  onClick={() => {
-                    setActiveTab('webhooks');
-                    fetchDeliveries();
-                  }}
-                >
-                  Webhooks
-                </button>
-              )}
-              <a href="/workflows/templates">Templates</a>
-              <a href="/insights">Insights</a>
-              <button onClick={() => setCommandPaletteOpen(true)}>Find a command</button>
-              <button onClick={handleOpenNotifications}>
+              <button
+                onClick={handleOpenNotifications}
+                className={notice ? desk.notice : undefined}
+              >
                 Notifications {notifStats?.total ? '(' + notifStats.total + ')' : ''}
               </button>
+              {auth.tenant.slug.startsWith('visit-') && (
+                <button
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        'Start a new private demo? You’ll lose access to this session’s requests.',
+                      )
+                    ) {
+                      handleLogout();
+                      window.location.replace('/');
+                    }
+                  }}
+                >
+                  Reset demo
+                </button>
+              )}
+              <details>
+                <summary>Advanced tools</summary>
+                <button onClick={() => setActiveTab('workflows')}>Workflows</button>
+                <button onClick={() => setActiveTab('delegations')}>Delegations</button>
+                {(auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN') && (
+                  <button
+                    onClick={() => {
+                      setActiveTab('webhooks');
+                      fetchDeliveries();
+                    }}
+                  >
+                    Webhooks
+                  </button>
+                )}
+                <a href="/workflows/templates">Templates</a>
+                <a href="/insights">Insights</a>
+                <button onClick={() => setCommandPaletteOpen(true)}>Find a command</button>
+              </details>
             </nav>
           </details>
           <div className={desk.account}>
             {DEMO_PERSONAS.some(
-              (p) => p.email === auth.user.email && p.tenantSlug === auth.tenant.slug,
+              (p) =>
+                p.email === auth.user.email &&
+                auth.tenant.slug.startsWith('visit-' + p.tenantSlug + '-'),
             ) && (
               <label className={desk.role}>
                 <span>Switch demo role</span>
@@ -1338,7 +1500,9 @@ export default function FlowGateApp() {
             )}
 
             {!DEMO_PERSONAS.some(
-              (p) => p.email === auth.user.email && p.tenantSlug === auth.tenant.slug,
+              (p) =>
+                p.email === auth.user.email &&
+                auth.tenant.slug.startsWith('visit-' + p.tenantSlug + '-'),
             ) && <span>{auth.user.name}</span>}
             <ThemeToggle />
             <button
@@ -1354,6 +1518,11 @@ export default function FlowGateApp() {
         </div>
       </header>
       <main className={desk.main}>
+        {opening && loadingWorkflows && (
+          <p role="status" className={desk.hint}>
+            Preparing Charlie’s purchase request…
+          </p>
+        )}
         {launchingPersonaId && !guided && (
           <div role="status" className="text-sm">
             Switching to {DEMO_PERSONAS.find((p) => p.id === launchingPersonaId)?.name}…
@@ -1483,6 +1652,8 @@ export default function FlowGateApp() {
               <button
                 disabled={!newRequestWorkflowId || !!launchingPersonaId}
                 onClick={() => {
+                  setScenario(false);
+                  setGuidedForm(false);
                   setActionError(null);
                   setShowCreateRequestModal(true);
                 }}
@@ -1535,20 +1706,31 @@ export default function FlowGateApp() {
               )}
           </div>
         </div>
-        {activeTab === 'requests' && !guided && !loadingWorkflows && (
-          <p className={desk.hint}>
-            {!newRequestWorkflowId
-              ? 'An administrator needs to activate a workflow before you can submit a request.'
-              : auth.user.email === 'engineer@acme.com'
-                ? 'Choose New Request to try the server example or enter your own details.'
-                : auth.user.role === 'REQUESTER'
-                  ? 'Start with New Request. You can track decisions in My requests.'
-                  : 'Open a request in Needs review to read the details and make a decision.'}
-          </p>
-        )}
+        {activeTab === 'requests' &&
+          !guided &&
+          !loadingWorkflows &&
+          !opening &&
+          (requests.length > 0 || !newRequestWorkflowId) && (
+            <p className={desk.hint}>
+              {!newRequestWorkflowId
+                ? 'An administrator needs to activate a workflow before you can submit a request.'
+                : auth.user.email === 'engineer@acme.com'
+                  ? 'Choose New Request to try the server example or enter your own details.'
+                  : auth.user.role === 'REQUESTER'
+                    ? 'Start with New Request. You can track decisions in My requests.'
+                    : 'Open a request in Needs review to read the details and make a decision.'}
+            </p>
+          )}
         {activeTab === 'requests' && guided && guided.tenantId === auth.tenant.id ? (
           <PurchaseGuide
+            key={guided.id}
             request={guided}
+            rejection={rejectPath}
+            reject={(id, reason) => handleAction('REJECT', guided.id, id, reason)}
+            restart={() => {
+              setScenario(!rejectPath);
+              setOpening(true);
+            }}
             email={auth.user.email}
             busy={!!launchingPersonaId || isExecutingAction}
             busyLabel={launchingPersonaId ? 'Switching roles…' : 'Saving decision…'}
@@ -1574,6 +1756,7 @@ export default function FlowGateApp() {
                         setRequests([]);
                         setDataLoading(true);
                       }
+                      setOutcome('');
                       setRequestFilter(filter);
                       setSearchQuery('');
                     }}
@@ -1588,20 +1771,57 @@ export default function FlowGateApp() {
                   </button>
                 ))}
               </div>
-              <label>
-                <Search size={16} />
-                <input
-                  type="search"
-                  aria-label="Search requests"
-                  placeholder="Search requests"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </label>
+              <div className={desk.tools}>
+                <select
+                  className={desk.statusPicker}
+                  aria-label="Request status"
+                  value={outcome}
+                  onChange={(e) => {
+                    setOutcome(e.target.value);
+                    if (requestFilter === 'pending_approval' && e.target.value)
+                      setRequestFilter('all');
+                    setRequests([]);
+                    setDataLoading(true);
+                  }}
+                >
+                  <option value="">All statuses</option>
+                  <option value="IN_PROGRESS">Pending</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="REJECTED">Rejected</option>
+                </select>
+                <label>
+                  <Search size={16} />
+                  <input
+                    type="search"
+                    aria-label="Search requests"
+                    placeholder="Search requests"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </label>
+              </div>
             </div>
             {dataLoading && requests.length === 0 ? (
-              <p role="status">Loading requests…</p>
-            ) : filteredRequests.length === 0 ? (
+              <div role="status">
+                <span className="sr-only">Loading requests…</span>
+                {[0, 1, 2].map((i) => (
+                  <div className={desk.ghost} key={i} />
+                ))}
+              </div>
+            ) : filteredRequests.length === 0 && (outcome || searchQuery) ? (
+              <div className={desk.empty}>
+                <h2>No matching requests</h2>
+                <button
+                  className="text-accent underline"
+                  onClick={() => {
+                    setOutcome('');
+                    setSearchQuery('');
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : filteredRequests.length === 0 && guided ? null : filteredRequests.length === 0 ? (
               <div className={desk.empty}>
                 <FileText size={25} />
                 <h2>
@@ -1979,6 +2199,7 @@ export default function FlowGateApp() {
               type="button"
               onClick={() => {
                 setActiveTab('requests');
+                setOutcome('');
                 setRequestFilter('pending_approval');
               }}
               className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
@@ -2169,35 +2390,14 @@ export default function FlowGateApp() {
                     </div>
                   )}
 
-                {/* Stepper Timeline */}
-                <div className="space-y-3">
-                  <h4 className="text-sm font-bold  text-fg-secondary">Approval Steps</h4>
-                  <div className="space-y-2">
-                    {selectedRequestDetail.steps.map((step) => (
-                      <div
-                        key={step.id}
-                        className="p-3 rounded-lg bg-canvas border border-border-subtle flex items-center justify-between text-sm "
-                      >
-                        <div className="flex items-center space-x-3">
-                          <span className="h-6 w-6 rounded-lg bg-surface text-ink border border-border-subtle flex items-center justify-center font-bold text-[11px]">
-                            {step.stepOrder}
-                          </span>
-                          <div>
-                            <span className="font-semibold text-ink block">{step.stepName}</span>
-                            <span className="text-[11px] text-fg-muted">
-                              Assigned:{' '}
-                              {step.assignedRole || step.assignedTo?.name || 'Authorized Approver'}
-                            </span>
-                          </div>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-lg text-[10px]  font-bold bg-surface border border-border-subtle text-ink uppercase">
-                          {step.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
+                <Tracker request={selectedRequestDetail} />
+                {selectedRequestDetail.steps
+                  .filter((s) => s.comments)
+                  .map((s) => (
+                    <p className="text-sm break-words" key={s.id}>
+                      {s.stepName} · {s.comments}
+                    </p>
+                  ))}
                 {/* Approver Action Panel */}
                 {selectedRequestDetail.requestedById !== auth.user.id &&
                   (selectedRequestDetail.status === 'IN_PROGRESS' ||
@@ -2270,7 +2470,25 @@ export default function FlowGateApp() {
               </button>
             </div>
 
-            {auth.user.email === 'engineer@acme.com' &&
+            {guidedForm && selectedWorkflow?.name.startsWith('Enterprise Capital') ? (
+              <div>
+                <div className={desk.scenario} role="group" aria-label="Choose a scenario">
+                  <span>Scenario</span>
+                  <button type="button" aria-pressed={!scenario} onClick={() => setScenario(false)}>
+                    Approve
+                  </button>
+                  <button type="button" aria-pressed={scenario} onClick={() => setScenario(true)}>
+                    Reject
+                  </button>
+                </div>
+                <p className="mt-2 text-sm text-fg-secondary">
+                  {scenario
+                    ? 'Linda will reject this purchase and tell Charlie why.'
+                    : 'Submit as Charlie, then review as Alice and Linda.'}
+                </p>
+              </div>
+            ) : (
+              auth.user.email === 'engineer@acme.com' &&
               selectedWorkflow?.name.startsWith('Enterprise Capital') && (
                 <button
                   type="button"
@@ -2288,7 +2506,13 @@ export default function FlowGateApp() {
                 >
                   Use the $145,000 server example
                 </button>
-              )}
+              )
+            )}
+            {actionError && (
+              <p role="alert" className="text-danger">
+                {actionError}
+              </p>
+            )}
             <form onSubmit={handleCreateRequest} className="space-y-4">
               <div>
                 <label
@@ -2750,8 +2974,9 @@ export default function FlowGateApp() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end">
           <div className="w-full max-w-md h-full bg-surface border-l border-border-subtle p-6 space-y-4 overflow-y-auto">
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <h3 className="font-sans font-bold text-base text-ink">Outbound Notifications</h3>
+              <h3 className="font-sans font-bold text-base text-ink">Notifications</h3>
               <button
+                aria-label="Close notifications"
                 onClick={() => setShowNotificationsDrawer(false)}
                 className="p-1 rounded-lg text-fg-muted hover:text-ink"
               >

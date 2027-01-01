@@ -358,3 +358,111 @@
     width: 15px;
   }
 }
+.home .start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 9px;
+  padding: 14px 19px;
+  background: rgb(var(--accent));
+  color: white;
+  min-height: 50px;
+}
+.home .start:hover {
+  background: rgb(var(--accent-pressed));
+}
+.home .explore {
+  background: none;
+  color: rgb(var(--text-secondary));
+  padding: 5px 0;
+  margin-top: 14px;
+  font-size: 14px;
+  width: fit-content;
+}
+.home .explore:hover {
+  background: none;
+  color: rgb(var(--accent-text));
+}
+.engineering {
+  display: grid;
+  grid-template-columns: 1.07fr 0.93fr;
+  gap: 5vw;
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  padding: 64px 0;
+}
+.engineering p {
+  font-size: 17px;
+  margin: 16px 0;
+}
+.engineering a {
+  color: rgb(var(--accent-text));
+  width: fit-content;
+}
+.diagram {
+  display: grid;
+  text-align: center;
+  gap: 26px;
+  font-size: 15px;
+}
+.diagram > div {
+  position: relative;
+}
+.diagram > div:not(:last-child):after {
+  content: '';
+  position: absolute;
+  height: 22px;
+  top: calc(100% + 3px);
+  left: 50%;
+  border-left: 1px solid rgb(var(--accent));
+}
+.diagram > div:last-child {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.diagram > div:last-child:before {
+  content: '';
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  top: -14px;
+  height: 10px;
+  border: solid rgb(var(--accent));
+  border-width: 1px 1px 0;
+}
+.diagram > div:nth-child(2):after {
+  height: 10px;
+}
+.diagram small {
+  display: block;
+  color: rgb(var(--text-secondary));
+  font-size: 13px;
+}
+@media (max-width: 900px) {
+  .engineering {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 40px 0;
+  }
+}
+@media (max-width: 540px) {
+  .home .start {
+    font-size: 14px;
+    padding: 10px;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .home .preview {
+    padding: 6px;
+  }
+  .preview time {
+    display: none;
+  }
+  .home .explore {
+    margin-top: 10px;
+  }
+}

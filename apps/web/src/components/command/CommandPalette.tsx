@@ -85,7 +85,7 @@ export function CommandPalette({
     } else {
       // Default fallback login
       api
-        .login(persona.tenantSlug, persona.email, persona.password || 'FlowGatePass123!')
+        .demoLogin(persona.tenantSlug, persona.email)
         .then(() => {
           showToast({
             title: `Switched to ${persona.name}`,

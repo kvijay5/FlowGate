@@ -3,7 +3,6 @@ export interface DemoPersona {
   name: string;
   initials: string;
   email: string;
-  password?: string;
   role: 'TENANT_ADMIN' | 'APPROVER' | 'REQUESTER' | 'SUPER_ADMIN';
   roleLabel: string;
   department: string;
@@ -18,7 +17,6 @@ export const DEMO_PERSONAS: DemoPersona[] = [
     name: 'Alice Vance',
     initials: 'AV',
     email: 'admin@acme.com',
-    password: 'FlowGatePass123!',
     role: 'TENANT_ADMIN',
     roleLabel: 'Tenant Admin',
     department: 'Operations',
@@ -31,7 +29,6 @@ export const DEMO_PERSONAS: DemoPersona[] = [
     name: 'Bob Finance',
     initials: 'BF',
     email: 'finance@acme.com',
-    password: 'FlowGatePass123!',
     role: 'APPROVER',
     roleLabel: 'CFO / Primary Approver',
     department: 'Finance',
@@ -44,7 +41,6 @@ export const DEMO_PERSONAS: DemoPersona[] = [
     name: 'Linda Legal',
     initials: 'LL',
     email: 'legal@acme.com',
-    password: 'FlowGatePass123!',
     role: 'APPROVER',
     roleLabel: 'General Counsel / Stand-in',
     department: 'Legal',
@@ -57,7 +53,6 @@ export const DEMO_PERSONAS: DemoPersona[] = [
     name: 'Charlie Dev',
     initials: 'CD',
     email: 'engineer@acme.com',
-    password: 'FlowGatePass123!',
     role: 'REQUESTER',
     roleLabel: 'Lead Infrastructure Engineer',
     department: 'Engineering',
@@ -70,7 +65,6 @@ export const DEMO_PERSONAS: DemoPersona[] = [
     name: 'David Mercer',
     initials: 'DM',
     email: 'admin@globex.com',
-    password: 'FlowGatePass123!',
     role: 'TENANT_ADMIN',
     roleLabel: 'Globex Security Admin',
     department: 'Corporate IT',

@@ -47,11 +47,13 @@ export class ApiError extends Error {
 
 function getStoredToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem('flowgate_token');
+  return sessionStorage.getItem('visit_token') ?? localStorage.getItem('flowgate_token');
 }
 
 export function setStoredToken(token: string | null) {
   if (typeof window === 'undefined') return;
+  sessionStorage.removeItem('visit_token');
+  sessionStorage.removeItem('visit_auth');
   if (token) {
     localStorage.setItem('flowgate_token', token);
   } else {
@@ -62,7 +64,7 @@ export function setStoredToken(token: string | null) {
 
 export function getStoredAuth(): AuthResponse | null {
   if (typeof window === 'undefined') return null;
-  const raw = localStorage.getItem('flowgate_auth');
+  const raw = sessionStorage.getItem('visit_auth') ?? localStorage.getItem('flowgate_auth');
   if (!raw) return null;
   try {
     return JSON.parse(raw) as AuthResponse;
@@ -73,6 +75,11 @@ export function getStoredAuth(): AuthResponse | null {
 
 export function setStoredAuth(auth: AuthResponse | null) {
   if (typeof window === 'undefined') return;
+  if (auth?.tenant.slug.startsWith('visit-')) {
+    sessionStorage.setItem('visit_auth', JSON.stringify(auth));
+    sessionStorage.setItem('visit_token', auth.accessToken);
+    return;
+  }
   if (auth) {
     localStorage.setItem('flowgate_auth', JSON.stringify(auth));
     setStoredToken(auth.accessToken);
@@ -152,7 +159,22 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 // API Methods
 // =============================================================================
 
+const demoKey = 'flowgate-visit';
+function getVisit() {
+  let key = sessionStorage.getItem(demoKey);
+  if (!key) {
+    key = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('');
+    sessionStorage.setItem(demoKey, key);
+  }
+  return key;
+}
+
 export const api = {
+  async demoLogin(slug: string, email: string): Promise<AuthResponse> {
+    return api.login('demo-' + slug, email, getVisit());
+  },
   // Authentication
   async login(tenantSlug: string, email: string, password: string): Promise<AuthResponse> {
     const data = await request<AuthResponse>('/api/v1/auth/login', {
