@@ -88,7 +88,11 @@ export function setStoredAuth(auth: AuthResponse | null) {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  route: 'auto' | 'direct' | 'proxy' = 'auto',
+): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(options.headers || {});
 
@@ -100,11 +104,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const baseUrl = API_BASE.replace(/\/$/, '');
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await fetch(route === 'proxy' ? path : `${baseUrl}${path}`, {
       ...options,
       headers,
     });
   } catch {
+    if (route !== 'auto')
+      throw new ApiError(0, 'Connection interrupted. Refresh to check the decision.');
     // If direct fetch to API_BASE fails (CORS or unreachable port), fallback to relative Next.js proxy
     if (typeof window !== 'undefined') {
       try {
@@ -158,6 +164,72 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 // =============================================================================
 // API Methods
 // =============================================================================
+
+// Only guided graph votes have both a fixed step and a directly assigned voter.
+// Never re-send a create, delegation or implicit-step decision here.
+export async function submitGuidedDecision(
+  id: string,
+  stepId: string,
+  action: 'APPROVE' | 'REJECT',
+  comments?: string,
+) {
+  const session = getStoredAuth();
+  if (!session || !session.tenant.slug.startsWith('visit-acme-corp-'))
+    throw new ApiError(401, 'Please reopen the demo.');
+  const path = '/api/v1/requests/' + id;
+  const body = JSON.stringify({ action, comments, stepId });
+  const ensureSession = () => {
+    if (getStoredToken() !== session.accessToken)
+      throw new ApiError(401, 'The active role changed. Refresh the request.');
+  };
+  const post = (route: 'direct' | 'proxy') => {
+    ensureSession();
+    return request<ApprovalRequestDetail>(
+      path + '/actions',
+      { method: 'POST', body, signal: AbortSignal.timeout(3000) },
+      route,
+    );
+  };
+  const read = async () => {
+    ensureSession();
+    const detail = await request<ApprovalRequestDetail>(
+      path,
+      { cache: 'no-store', signal: AbortSignal.timeout(2200) },
+      'proxy',
+    );
+    if (detail.id !== id || detail.tenantId !== session.tenant.id)
+      throw new ApiError(409, 'Workspace changed. Refresh the request.');
+    return detail;
+  };
+  try {
+    return await post('direct');
+  } catch (error) {
+    if (error instanceof ApiError && error.statusCode > 0 && error.statusCode < 500) throw error;
+  }
+  const detail = await read();
+  const step = detail.steps.find((s) => s.id === stepId);
+  const pending = step?.assignees?.some(
+    (a) => a.assignedToId === session.user.id && a.status === 'PENDING',
+  );
+  if (detail.status !== 'IN_PROGRESS' || step?.status !== 'IN_REVIEW' || !pending) return detail;
+  // A late first vote and its retry serialize under the graph engine's row lock.
+  try {
+    return await post('proxy');
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403, 404, 429].includes(error.statusCode)) throw error;
+    const latest = await read();
+    const current = latest.steps.find((s) => s.id === stepId);
+    if (
+      current?.assignees?.some(
+        (a) => a.assignedToId === session.user.id && a.status === 'PENDING',
+      ) &&
+      current.status === 'IN_REVIEW' &&
+      latest.status === 'IN_PROGRESS'
+    )
+      throw error;
+    return latest;
+  }
+}
 
 const demoKey = 'flowgate-visit';
 function getVisit() {

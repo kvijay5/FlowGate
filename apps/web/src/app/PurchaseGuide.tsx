@@ -198,6 +198,10 @@ export function PurchaseGuide({
             </button>
           )}
           <button
+            key={email + step.id + label}
+            type="button"
+            className="touch-manipulation"
+            aria-busy={busy}
             disabled={busy || (!!editing && !reason.trim())}
             onClick={() => {
               if (finished && !home) return switchRole(request.requesterEmail);

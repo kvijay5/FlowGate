@@ -37,6 +37,7 @@ import {
   getApiHealthUrl,
   getStoredAuth,
   setStoredAuth,
+  submitGuidedDecision,
 } from '../lib/api';
 import { CommandPalette } from '@/components/command/CommandPalette';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
@@ -781,15 +782,14 @@ export default function FlowGateApp() {
   ) => {
     const targetId = requestId || selectedRequestId;
     if (!targetId || launchingPersonaId || isExecutingAction) return;
+    if (targetId === guidedId) ++guideVersion.current;
     setIsExecutingAction(true);
     setActionError(null);
     try {
-      const updated = await api.submitAction(
-        targetId,
-        action,
-        requestId ? reason : actionComments,
-        stepId,
-      );
+      const updated =
+        requestId && requestId === guidedId && stepId && action !== 'REQUEST_CHANGES'
+          ? await submitGuidedDecision(requestId, stepId, action, reason)
+          : await api.submitAction(targetId, action, requestId ? reason : actionComments, stepId);
       if (selectedRequestId === targetId) {
         setSelectedRequestDetail(updated);
       }
