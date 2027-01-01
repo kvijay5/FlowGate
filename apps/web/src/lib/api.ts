@@ -133,7 +133,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       // Non-json response
     }
 
-    if (response.status === 401 && typeof window !== 'undefined') {
+    if (response.status === 401 && typeof window !== 'undefined' && token === getStoredToken()) {
       // Token expired or invalid
       setStoredAuth(null);
     }

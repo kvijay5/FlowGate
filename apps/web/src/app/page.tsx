@@ -50,8 +50,6 @@ import {
   UserRole,
   WebhookSubscriptionSummary,
   WebhookDeliverySummary,
-  QueueHealthStatus,
-  TenantQueueHealthStatus,
   NotificationLogSummary,
   UserDelegationSummary,
   InputSchema,
@@ -294,11 +292,6 @@ export default function FlowGateApp() {
     { stepOrder: 2, name: 'Executive Signoff', assigneeType: 'ROLE', role: 'TENANT_ADMIN' },
   ]);
 
-  // Queue Health state
-  const [queueHealth, setQueueHealth] = useState<QueueHealthStatus | null>(null);
-  const [tenantQueueHealth, setTenantQueueHealth] = useState<TenantQueueHealthStatus | null>(null);
-  const [showQueueModal, setShowQueueModal] = useState(false);
-
   // Webhooks state
   const [webhooks, setWebhooks] = useState<WebhookSubscriptionSummary[]>([]);
   const [selectedSubForDeliveries, setSelectedSubForDeliveries] =
@@ -391,88 +384,153 @@ export default function FlowGateApp() {
   const [guidedId, setGuidedId] = useState<string | null>(null);
   const [guided, setGuided] = useState<ApprovalRequestDetail | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const loadNumber = React.useRef(0);
+  const [inboxRefresh, setInboxRefresh] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [guideRefresh, setGuideRefresh] = useState(0);
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  const [loadingWorkflows, setLoadingWorkflows] = useState(false);
+  const [query, setQuery] = useState('');
+  const fetchData = useCallback(() => setRefresh((value) => value + 1), []);
+  const guideVersion = React.useRef(0);
+  const listVersion = React.useRef(0);
+  const seededGuide = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!searchQuery) {
+      setQuery('');
+      return;
+    }
+    const timer = setTimeout(() => setQuery(searchQuery.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   useEffect(() => {
     if (authLoading) return;
     if (auth && guidedId) sessionStorage.setItem('flowgate-demo-request', guidedId);
     else sessionStorage.removeItem('flowgate-demo-request');
   }, [authLoading, auth, guidedId]);
-  // Fetch data when tab or filter changes
-  const fetchData = useCallback(async () => {
-    if (!auth) return;
-    const load = ++loadNumber.current;
-    setDataLoading(true);
-    setActionError(null);
-    try {
-      const isAdmin = auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN';
-      const promises: Promise<any>[] = [
-        api.getRequests({ filter: requestFilter, search: searchQuery || undefined, limit: 50 }),
-        api.getWorkflows(),
-        api.getDelegations().catch(() => []),
-      ];
-      if (isAdmin) {
-        if (auth.user.role === 'SUPER_ADMIN') {
-          promises.push(api.getQueueHealth().catch(() => null));
-        } else {
-          promises.push(api.getTenantQueueHealth().catch(() => null));
-        }
-        promises.push(api.getWebhooks().catch(() => []));
-        promises.push(api.getNotificationStats().catch(() => null));
-      }
-      const [reqRes, wfRes, delegRes, qHealth, whList, nStats] = await Promise.all(promises);
-      if (load !== loadNumber.current) return;
-      setRequests(reqRes.data);
-      if (guidedId && auth.tenant.slug === 'acme-corp') {
-        const detail = await api.getRequest(guidedId).catch(() => null);
-        if (load !== loadNumber.current) return;
-        setGuided(detail?.requesterEmail === 'engineer@acme.com' ? detail : null);
-      }
-      setWorkflows(wfRes);
-      if (delegRes) setDelegations(delegRes);
-      if (isAdmin) {
-        if (qHealth) {
-          if (auth.user.role === 'SUPER_ADMIN') {
-            setQueueHealth(qHealth);
-          } else {
-            setTenantQueueHealth(qHealth);
-          }
-        }
-        if (whList) setWebhooks(whList);
-        if (nStats) setNotifStats(nStats);
-      }
-      if (
-        !wfRes.some(
-          (w: WorkflowDefinitionSummary) => w.status === 'ACTIVE' && w.id === newRequestWorkflowId,
-        )
-      ) {
-        const active: WorkflowDefinitionSummary[] = wfRes.filter(
-          (w: WorkflowDefinitionSummary) => w.status === 'ACTIVE',
-        );
-        const example =
-          auth.user.email === 'engineer@acme.com'
-            ? active.find((w) => w.name.startsWith('Enterprise Capital'))
-            : undefined;
-        setNewRequestWorkflowId(example?.id ?? active[0]?.id ?? '');
-      }
-    } catch (err: any) {
-      if (load !== loadNumber.current) return;
-      if (err instanceof ApiError && err.statusCode === 401) {
-        setStoredAuth(null);
-        setAuth(null);
-        setLoginError('Your session has expired. Please sign in again.');
-        return;
-      }
-      setActionError(err.message || 'Failed to load data from server');
-    } finally {
-      if (load === loadNumber.current) setDataLoading(false);
+  // Keep the inbox independent from the workflow picker and admin panels.
+  const reportLoadError = useCallback((error: unknown) => {
+    if (error instanceof ApiError && error.statusCode === 401) {
+      setStoredAuth(null);
+      setAuth(null);
+      setLoginError('Your session has expired. Please sign in again.');
+    } else {
+      setActionError(error instanceof Error ? error.message : 'Unable to load workspace data.');
     }
-  }, [auth, requestFilter, searchQuery, newRequestWorkflowId, guidedId]);
+  }, []);
 
   useEffect(() => {
-    if (auth) {
-      fetchData();
+    if (!auth || (activeTab !== 'requests' && !overviewOpen)) {
+      setDataLoading(false);
+      return;
     }
-  }, [auth, fetchData]);
+    const counter = listVersion;
+    const version = ++counter.current;
+    setDataLoading(true);
+    api
+      .getRequests({ filter: requestFilter, search: query || undefined, limit: 50 })
+      .then((result) => {
+        if (version === listVersion.current) setRequests(result.data);
+      })
+      .catch((error) => {
+        if (version === listVersion.current) reportLoadError(error);
+      })
+      .finally(() => {
+        if (version === listVersion.current) setDataLoading(false);
+      });
+    return () => {
+      ++counter.current;
+    };
+  }, [auth, requestFilter, query, refresh, inboxRefresh, activeTab, overviewOpen, reportLoadError]);
+
+  useEffect(() => {
+    if (!auth) return;
+    let active = true;
+    setLoadingWorkflows(true);
+    api
+      .getWorkflows()
+      .then((list) => {
+        if (!active) return;
+        setWorkflows(list);
+        const available = list.filter((w) => w.status === 'ACTIVE');
+        const example =
+          auth.user.email === 'engineer@acme.com'
+            ? available.find((w) => w.name.startsWith('Enterprise Capital'))
+            : undefined;
+        setNewRequestWorkflowId((id) =>
+          available.some((w) => w.id === id) ? id : (example?.id ?? available[0]?.id ?? ''),
+        );
+      })
+      .catch((error) => {
+        if (active) reportLoadError(error);
+      })
+      .finally(() => {
+        if (active) setLoadingWorkflows(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [auth, refresh, reportLoadError]);
+
+  useEffect(() => {
+    if (!auth) return;
+    let active = true;
+    const admin = auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN';
+    if (activeTab === 'delegations' || overviewOpen) {
+      api
+        .getDelegations()
+        .then((list) => {
+          if (active) setDelegations(list);
+        })
+        .catch((error) => {
+          if (active) reportLoadError(error);
+        });
+    }
+    if (admin && activeTab === 'webhooks') {
+      api
+        .getWebhooks()
+        .then((list) => {
+          if (active) setWebhooks(list);
+        })
+        .catch((error) => {
+          if (active) reportLoadError(error);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [auth, activeTab, overviewOpen, refresh, reportLoadError]);
+
+  // Restore a guide after reload. A confirmed write already includes the current steps.
+  useEffect(() => {
+    if (!auth || !guidedId || auth.tenant.slug !== 'acme-corp') return;
+    if (seededGuide.current === guidedId) {
+      seededGuide.current = null;
+      return;
+    }
+    const counter = guideVersion;
+    const version = ++counter.current;
+    const id = guidedId;
+    api
+      .getRequest(id)
+      .then((detail) => {
+        if (
+          version === guideVersion.current &&
+          detail.tenantId === auth.tenant.id &&
+          detail.requesterEmail === 'engineer@acme.com'
+        )
+          setGuided(detail);
+      })
+      .catch((error) => {
+        if (version !== guideVersion.current) return;
+        if (error instanceof ApiError && (error.statusCode === 404 || error.statusCode === 403)) {
+          setGuided(null);
+          setGuidedId(null);
+        } else reportLoadError(error);
+      });
+    return () => {
+      ++counter.current;
+    };
+  }, [auth, guidedId, guideRefresh, reportLoadError]);
 
   // Load eligible colleagues
   const fetchColleagues = useCallback(async () => {
@@ -525,6 +583,7 @@ export default function FlowGateApp() {
 
   // Initialize or reset dynamic input fields when workflow changes
   useEffect(() => {
+    if (!showCreateRequestModal) return;
     if (inputSchema?.fields && inputSchema.fields.length > 0) {
       const defaults: Record<string, any> = {};
       for (const field of inputSchema.fields) {
@@ -543,7 +602,7 @@ export default function FlowGateApp() {
     } else {
       setNewRequestData({});
     }
-  }, [newRequestWorkflowId, workflows, inputSchema]);
+  }, [newRequestWorkflowId, showCreateRequestModal, inputSchema]);
 
   // ---------------------------------------------------------------------------
   // AUTH HANDLERS
@@ -564,22 +623,46 @@ export default function FlowGateApp() {
   };
 
   const handleLaunchPersona = async (persona: DemoPersona) => {
+    if (launchingPersonaId || isExecutingAction || submitting) return;
     setLaunchingPersonaId(persona.id);
     setLoginError(null);
     try {
       const res = await api.login(persona.tenantSlug, persona.email, DEFAULT_DEV_PASSWORD);
-      ++loadNumber.current;
+      ++listVersion.current;
+      ++guideVersion.current;
       setSelectedRequestId(null);
       setActionComments('');
       setSearchQuery('');
+      setQuery('');
+      setOverviewOpen(false);
+      setActionError(null);
       setActiveTab('requests');
       setRequestFilter(persona.role === 'REQUESTER' ? 'mine' : 'pending_approval');
       setRequests([]);
       setDelegations([]);
       setWorkflows([]);
       setNewRequestWorkflowId('');
-      setGuided(null);
-      if (persona.tenantSlug !== auth?.tenant.slug) setGuidedId(null);
+      setWebhooks([]);
+      setDeliveries([]);
+      setSelectedSubForDeliveries(null);
+      setNotifications([]);
+      setNotifStats(null);
+      setColleagues([]);
+      setNewRequestTitle('');
+      setNewRequestDesc('');
+      setNewRequestData({});
+      // Only carry the tutorial between the demo accounts in the same tenant.
+      if (
+        !auth ||
+        auth.tenant.id !== res.tenant.id ||
+        persona.tenantSlug !== 'acme-corp' ||
+        !DEMO_PERSONAS.some((p) => p.email === auth.user.email && p.tenantSlug === auth.tenant.slug)
+      ) {
+        setGuided(null);
+        setGuidedId(null);
+      }
+      setDataLoading(true);
+      setLoadingWorkflows(true);
       setAuth(res);
       setActionSuccess(null);
       window.scrollTo(0, 0);
@@ -594,7 +677,8 @@ export default function FlowGateApp() {
 
   const handleLogout = () => {
     api.logout();
-    ++loadNumber.current;
+    ++listVersion.current;
+    ++guideVersion.current;
     setGuided(null);
     setGuidedId(null);
     setAuth(null);
@@ -611,7 +695,7 @@ export default function FlowGateApp() {
     stepId?: string,
   ) => {
     const targetId = requestId || selectedRequestId;
-    if (!targetId) return;
+    if (!targetId || launchingPersonaId || isExecutingAction) return;
     setIsExecutingAction(true);
     setActionError(null);
     try {
@@ -625,7 +709,9 @@ export default function FlowGateApp() {
         setSelectedRequestDetail(updated);
       }
       setActionComments('');
+      ++guideVersion.current;
       if (updated.id === guidedId) setGuided(updated);
+      setRequests((rows) => rows.map((row) => (row.id === updated.id ? updated : row)));
       setActionSuccess(
         updated.status === 'APPROVED'
           ? 'Request approved.'
@@ -642,8 +728,9 @@ export default function FlowGateApp() {
         });
       }
 
-      fetchData();
+      setInboxRefresh((value) => value + 1);
     } catch (err: any) {
+      if (targetId === guidedId) setGuideRefresh((value) => value + 1);
       setActionError(err.message || 'Failed to execute approval action');
     } finally {
       setIsExecutingAction(false);
@@ -685,7 +772,15 @@ export default function FlowGateApp() {
         auth.user.email === 'engineer@acme.com' &&
         created.steps.some((step) => step.nodeId === 'node_parallel') &&
         created.steps.some((step) => step.nodeId === 'node_legal');
+      seededGuide.current = follow ? created.id : null;
+      ++guideVersion.current;
       setGuidedId(follow ? created.id : null);
+      setRequests((rows) =>
+        [
+          created,
+          ...(requestFilter === 'mine' ? rows.filter((row) => row.id !== created.id) : []),
+        ].slice(0, 50),
+      );
       setGuided(follow ? created : null);
       setRequestFilter('mine');
       setSearchQuery('');
@@ -695,7 +790,7 @@ export default function FlowGateApp() {
       setNewRequestDesc('');
       setNewRequestData({});
       setActionSuccess('Approval request submitted successfully');
-      if (!follow && !guidedId && requestFilter === 'mine' && !searchQuery) void fetchData();
+      setInboxRefresh((value) => value + 1);
     } catch (err: any) {
       setActionError(err.message || 'Failed to create request');
     } finally {
@@ -1165,7 +1260,24 @@ export default function FlowGateApp() {
               if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
             }}
           >
-            <summary>Workspace</summary>
+            <summary
+              onClick={(e) => {
+                if (
+                  !e.currentTarget.closest('details')?.open &&
+                  (auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN')
+                ) {
+                  const token = auth.accessToken;
+                  api
+                    .getNotificationStats()
+                    .then((stats) => {
+                      if (getStoredAuth()?.accessToken === token) setNotifStats(stats);
+                    })
+                    .catch(() => {});
+                }
+              }}
+            >
+              Workspace
+            </summary>
             <nav
               aria-label="Workspace"
               onClick={(e) => {
@@ -1242,6 +1354,11 @@ export default function FlowGateApp() {
         </div>
       </header>
       <main className={desk.main}>
+        {launchingPersonaId && !guided && (
+          <div role="status" className="text-sm">
+            Switching to {DEMO_PERSONAS.find((p) => p.id === launchingPersonaId)?.name}…
+          </div>
+        )}
         {actionError && (
           <div className="p-3 rounded-lg bg-danger/10 border border-danger text-danger text-xs font-mono flex items-center justify-between">
             <div className="flex items-center space-x-2">
@@ -1348,10 +1465,12 @@ export default function FlowGateApp() {
           <div className="flex items-center space-x-2 ">
             <button
               onClick={() => {
+                setActionError(null);
+                setGuideRefresh((value) => value + 1);
                 fetchData();
                 if (activeTab === 'webhooks') fetchDeliveries(selectedSubForDeliveries?.id);
               }}
-              disabled={dataLoading || deliveriesLoading}
+              disabled={dataLoading || deliveriesLoading || !!launchingPersonaId}
               className="p-1.5 rounded-lg border border-line bg-surface hover:border-accent text-fg-secondary hover:text-fg-primary text-xs flex items-center space-x-1 transition-colors  disabled:opacity-50"
               title="Refresh Data"
             >
@@ -1362,7 +1481,7 @@ export default function FlowGateApp() {
 
             {activeTab === 'requests' && (
               <button
-                disabled={!newRequestWorkflowId}
+                disabled={!newRequestWorkflowId || !!launchingPersonaId}
                 onClick={() => {
                   setActionError(null);
                   setShowCreateRequestModal(true);
@@ -1416,7 +1535,7 @@ export default function FlowGateApp() {
               )}
           </div>
         </div>
-        {activeTab === 'requests' && !guided && !dataLoading && (
+        {activeTab === 'requests' && !guided && !loadingWorkflows && (
           <p className={desk.hint}>
             {!newRequestWorkflowId
               ? 'An administrator needs to activate a workflow before you can submit a request.'
@@ -1431,7 +1550,8 @@ export default function FlowGateApp() {
           <PurchaseGuide
             request={guided}
             email={auth.user.email}
-            busy={!!launchingPersonaId || isExecutingAction || dataLoading}
+            busy={!!launchingPersonaId || isExecutingAction}
+            busyLabel={launchingPersonaId ? 'Switching roles…' : 'Saving decision…'}
             inspect={() => setSelectedRequestId(guided.id)}
             approve={(id) => handleAction('APPROVE', guided.id, id)}
             switchRole={(email) => {
@@ -1450,6 +1570,10 @@ export default function FlowGateApp() {
                     key={filter}
                     aria-pressed={filter === requestFilter}
                     onClick={() => {
+                      if (filter !== requestFilter) {
+                        setRequests([]);
+                        setDataLoading(true);
+                      }
                       setRequestFilter(filter);
                       setSearchQuery('');
                     }}
@@ -1475,7 +1599,7 @@ export default function FlowGateApp() {
                 />
               </label>
             </div>
-            {dataLoading ? (
+            {dataLoading && requests.length === 0 ? (
               <p role="status">Loading requests…</p>
             ) : filteredRequests.length === 0 ? (
               <div className={desk.empty}>
@@ -1847,7 +1971,7 @@ export default function FlowGateApp() {
             )}
           </div>
         )}
-        <details>
+        <details onToggle={(e) => setOverviewOpen(e.currentTarget.open)}>
           <summary className="text-sm font-medium cursor-pointer mb-3">Workspace overview</summary>
           <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1: Pending Approvals */}

@@ -4,12 +4,21 @@ type Props = {
   request: ApprovalRequestDetail;
   email: string;
   busy: boolean;
+  busyLabel: string;
   switchRole: (email: string) => void;
   approve: (stepId: string) => void;
   inspect: () => void;
 };
 
-export function PurchaseGuide({ request, email, busy, switchRole, approve, inspect }: Props) {
+export function PurchaseGuide({
+  request,
+  email,
+  busy,
+  busyLabel,
+  switchRole,
+  approve,
+  inspect,
+}: Props) {
   const committee = request.steps.find((s) => s.nodeId === 'node_parallel');
   const legal = request.steps.find((s) => s.nodeId === 'node_legal');
   if (!committee || !legal) return null;
@@ -74,7 +83,7 @@ export function PurchaseGuide({ request, email, busy, switchRole, approve, inspe
         }}
       >
         {busy
-          ? 'Please wait…'
+          ? busyLabel
           : approved && email !== request.requesterEmail
             ? 'Switch back to Charlie'
             : !pending || !eligible
