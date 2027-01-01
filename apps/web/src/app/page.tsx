@@ -20,18 +20,15 @@ import {
   Activity,
   Zap,
   Copy,
-  Bell,
   UserCheck,
   Plane,
   Search,
-  Sparkles,
   ChevronRight,
   Filter,
-  ThumbsUp,
-  ThumbsDown,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { PurchaseGuide } from './PurchaseGuide';
+import desk from './dashboard.module.css';
 import styles from './landing.module.css';
 import {
   api,
@@ -262,7 +259,12 @@ export default function FlowGateApp() {
   const [isExecutingAction, setIsExecutingAction] = useState(false);
 
   // Create Request Modal & Dynamic DAG Parameters
+  const requestDialog = React.useRef<HTMLDialogElement>(null);
+  const detailDialog = React.useRef<HTMLDialogElement>(null);
   const [showCreateRequestModal, setShowCreateRequestModal] = useState(false);
+  useEffect(() => {
+    if (showCreateRequestModal) requestDialog.current?.showModal();
+  }, [showCreateRequestModal]);
   const [newRequestWorkflowId, setNewRequestWorkflowId] = useState('');
   const [newRequestTitle, setNewRequestTitle] = useState('');
   const [newRequestDesc, setNewRequestDesc] = useState('');
@@ -438,8 +440,19 @@ export default function FlowGateApp() {
         if (whList) setWebhooks(whList);
         if (nStats) setNotifStats(nStats);
       }
-      if (wfRes.length > 0 && !newRequestWorkflowId) {
-        setNewRequestWorkflowId(wfRes[0].id);
+      if (
+        !wfRes.some(
+          (w: WorkflowDefinitionSummary) => w.status === 'ACTIVE' && w.id === newRequestWorkflowId,
+        )
+      ) {
+        const active: WorkflowDefinitionSummary[] = wfRes.filter(
+          (w: WorkflowDefinitionSummary) => w.status === 'ACTIVE',
+        );
+        const example =
+          auth.user.email === 'engineer@acme.com'
+            ? active.find((w) => w.name.startsWith('Enterprise Capital'))
+            : undefined;
+        setNewRequestWorkflowId(example?.id ?? active[0]?.id ?? '');
       }
     } catch (err: any) {
       if (load !== loadNumber.current) return;
@@ -500,6 +513,9 @@ export default function FlowGateApp() {
     };
   }, [selectedRequestId]);
 
+  useEffect(() => {
+    if (selectedRequestId) detailDialog.current?.showModal();
+  }, [selectedRequestId]);
   // Selected workflow & dynamic input schema
   const selectedWorkflow = workflows.find((w) => w.id === newRequestWorkflowId);
   const inputSchema: InputSchema | undefined =
@@ -618,7 +634,7 @@ export default function FlowGateApp() {
             : 'Decision recorded.',
       );
 
-      if (action === 'APPROVE') {
+      if (action === 'APPROVE' && targetId !== guidedId) {
         showToast({
           title: 'Approval Recorded',
           description: `Your decision is in the request history.`,
@@ -1006,7 +1022,7 @@ export default function FlowGateApp() {
             controls
             preload="none"
             poster="/tutorial-cover.jpg"
-            src="/flowgate.mp4?v=72"
+            src="/flowgate.mp4?v=dashboard-2"
           />
           <details>
             <summary>How to submit and approve a request</summary>
@@ -1018,10 +1034,11 @@ export default function FlowGateApp() {
                 Click <b>New Request</b> and select the workflow that starts with “Enterprise
                 Capital Expenditure”.
               </li>
-              <li>Enter “New servers for Engineering” and explain why you need four servers.</li>
               <li>
-                Enter 145000 for the amount. For this example, choose Engineering and leave vendor
-                risk at LOW.
+                Click <b>Use the $145,000 server example</b> to fill in the form.
+              </li>
+              <li>
+                Check the amount, department and reason. For this example, leave vendor risk at LOW.
               </li>
               <li>
                 Click <b>Submit for Approval</b>. Look for the confirmation at the top of the
@@ -1133,100 +1150,98 @@ export default function FlowGateApp() {
   // ===========================================================================
   return (
     <div className="min-h-screen text-fg-primary bg-canvas flex flex-col selection:bg-accent selection:text-white">
-      {/* Workspace header */}
-      <header className="border-b border-line bg-surface sticky top-0 z-40 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          {/* Logo & Tenant Context */}
-          <div className="flex items-center space-x-3 flex-shrink-0">
-            <div className="h-8 w-8 rounded-lg border border-accent bg-accent text-white flex items-center justify-center">
-              <GitBranch className="h-4 w-4" />
-            </div>
-            <div>
-              <span className="font-sans font-bold text-sm text-fg-primary flex items-center space-x-2">
-                <span>FlowGate</span>
-                <span className="hidden md:inline px-1.5 py-0.2 rounded-lg text-[9px] font-mono font-bold bg-raised border border-line text-accent uppercase">
-                  {auth.tenant.slug}
-                </span>
-              </span>
-              <span className="text-[10px] font-mono text-fg-secondary block truncate uppercase">
-                {auth.tenant.name}
-              </span>
-            </div>
-          </div>
-
-          {/* Right Action Icons & Profile */}
-          <div className="flex items-center space-x-2 flex-shrink-0 font-mono">
-            {/* Quick Links */}
-            <a
-              href="/workflows/templates"
-              className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-lg border border-line hover:border-accent text-xs  text-fg-secondary hover:text-fg-primary transition-colors"
+      <header className={desk.header}>
+        <div className={desk.bar}>
+          <button type="button" className={desk.brand} onClick={() => setActiveTab('requests')}>
+            <GitBranch size={24} />
+            FlowGate
+          </button>
+          <details
+            className={desk.menu}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') e.currentTarget.open = false;
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+            }}
+          >
+            <summary>Workspace</summary>
+            <nav
+              aria-label="Workspace"
+              onClick={(e) => {
+                if (e.target instanceof Element && e.target.closest('button,a'))
+                  e.currentTarget.closest('details')?.removeAttribute('open');
+              }}
             >
-              <Sparkles className="w-3.5 h-3.5 text-accent" />
-              <span>Templates</span>
-            </a>
-            <a
-              href="/insights"
-              className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-lg border border-line hover:border-accent text-xs  text-fg-secondary hover:text-fg-primary transition-colors"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Insights</span>
-            </a>
-
-            {/* Command Palette Trigger */}
-            <button
-              onClick={() => setCommandPaletteOpen(true)}
-              className="hidden sm:flex items-center gap-2 px-2 py-1 rounded-lg border border-line bg-surface hover:border-accent text-xs text-fg-secondary hover:text-fg-primary font-mono transition-colors"
-              title="Open Command Palette (Cmd+K)"
-            >
-              <Search className="h-3 w-3 text-accent" />
-              <span className="text-[10px]">⌘K</span>
-            </button>
-
-            {/* Dual Theme Toggle */}
-            <ThemeToggle />
-
-            {/* Notification Bell */}
-            <button
-              onClick={handleOpenNotifications}
-              title="Recent Outbound Notifications"
-              className="relative p-1.5 rounded-lg border border-line bg-surface hover:border-accent text-fg-secondary hover:text-fg-primary transition-colors"
-            >
-              <Bell className="h-3.5 w-3.5" />
-              {notifStats && notifStats.total > 0 && (
-                <span className="absolute -top-1 -right-1 h-3.5 w-3.5 bg-accent text-white rounded-lg text-[8px] flex items-center justify-center font-bold">
-                  {notifStats.sent > 9 ? '9+' : notifStats.sent}
-                </span>
+              <b>{auth.tenant.name}</b>
+              <button onClick={() => setActiveTab('requests')}>Requests</button>
+              <button onClick={() => setActiveTab('workflows')}>Workflows</button>
+              <button onClick={() => setActiveTab('delegations')}>Delegations</button>
+              {(auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN') && (
+                <button
+                  onClick={() => {
+                    setActiveTab('webhooks');
+                    fetchDeliveries();
+                  }}
+                >
+                  Webhooks
+                </button>
               )}
-            </button>
+              <a href="/workflows/templates">Templates</a>
+              <a href="/insights">Insights</a>
+              <button onClick={() => setCommandPaletteOpen(true)}>Find a command</button>
+              <button onClick={handleOpenNotifications}>
+                Notifications {notifStats?.total ? '(' + notifStats.total + ')' : ''}
+              </button>
+            </nav>
+          </details>
+          <div className={desk.account}>
+            {DEMO_PERSONAS.some(
+              (p) => p.email === auth.user.email && p.tenantSlug === auth.tenant.slug,
+            ) && (
+              <label className={desk.role}>
+                <span>Switch demo role</span>
+                <select
+                  className="bg-surface p-2 border border-line rounded-lg max-w-full"
+                  aria-label="Switch demo role"
+                  disabled={!!launchingPersonaId || isExecutingAction}
+                  value={auth.user.email}
+                  onChange={(e) => {
+                    const role = DEMO_PERSONAS.find((p) => p.email === e.target.value);
+                    if (role) void handleLaunchPersona(role);
+                  }}
+                >
+                  {DEMO_PERSONAS.map((p) => (
+                    <option value={p.email} key={p.id}>
+                      {p.name} ·{' '}
+                      {p.role === 'REQUESTER'
+                        ? 'Requester'
+                        : p.role === 'APPROVER'
+                          ? 'Reviewer'
+                          : 'Admin'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
-            {/* User Profile Pill */}
-            <div className="flex items-center space-x-2 pl-1 text-xs">
-              <div className="text-right hidden sm:block">
-                <span className="font-sans font-bold text-fg-primary block leading-tight text-xs">
-                  {auth.user.name}
-                </span>
-                <span className="text-[9px] text-fg-tertiary font-mono">{auth.user.email}</span>
-              </div>
-              <span className="hidden md:inline px-1.5 py-0.5 rounded-lg font-mono font-bold text-[9px] uppercase bg-raised text-accent border border-line">
-                {auth.user.role}
-              </span>
-            </div>
-
-            {/* Logout */}
+            {!DEMO_PERSONAS.some(
+              (p) => p.email === auth.user.email && p.tenantSlug === auth.tenant.slug,
+            ) && <span>{auth.user.name}</span>}
+            <ThemeToggle />
             <button
+              className={desk.logout}
               onClick={handleLogout}
-              className="p-1.5 rounded-lg border border-line bg-surface hover:border-danger hover:text-danger text-fg-tertiary transition-colors"
-              title="Sign Out"
+              aria-label="Sign out"
+              title="Sign out"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut size={17} />
+              <span>Sign out</span>
             </button>
           </div>
         </div>
       </header>
-
-      {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 space-y-6">
-        {/* Global Notifications */}
+      <main className={desk.main}>
         {actionError && (
           <div className="p-3 rounded-lg bg-danger/10 border border-danger text-danger text-xs font-mono flex items-center justify-between">
             <div className="flex items-center space-x-2">
@@ -1259,7 +1274,7 @@ export default function FlowGateApp() {
         )}
 
         {/* Active Out-of-Office Delegation Notice Banners */}
-        {activeOutgoingDelegation && (
+        {activeTab === 'delegations' && activeOutgoingDelegation && (
           <div className="p-3.5 rounded-lg bg-surface border border-line text-fg-primary text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono">
             <div className="flex items-center space-x-3">
               <div className="h-7 w-7 rounded-lg border border-line bg-raised flex items-center justify-center flex-shrink-0 text-accent">
@@ -1288,7 +1303,7 @@ export default function FlowGateApp() {
           </div>
         )}
 
-        {activeIncomingDelegation && (
+        {activeTab === 'delegations' && activeIncomingDelegation && (
           <div className="p-3.5 rounded-lg bg-surface border border-line text-fg-primary text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono">
             <div className="flex items-center space-x-3">
               <div className="h-7 w-7 rounded-lg border border-line bg-raised flex items-center justify-center flex-shrink-0 text-emerald-500">
@@ -1318,217 +1333,19 @@ export default function FlowGateApp() {
         )}
 
         {/* =================================================================== */}
-        {/* Workspace overview */}
-        {/* =================================================================== */}
-        <section className="relative w-full rounded-lg border border-line bg-surface overflow-hidden p-6 sm:p-8 space-y-6">
-          <div className="flex flex-wrap justify-between gap-4 items-center">
-            <h1 className="text-3xl font-semibold tracking-tight">Approval overview</h1>
-            {DEMO_PERSONAS.some(
-              (p) => p.email === auth.user.email && p.tenantSlug === auth.tenant.slug,
-            ) && (
-              <label className="text-sm flex flex-wrap gap-2 items-center">
-                Switch demo role
-                <select
-                  className="bg-surface p-2 border border-line rounded-lg max-w-full"
-                  disabled={!!launchingPersonaId || isExecutingAction}
-                  value={auth.user.email}
-                  onChange={(e) => {
-                    const role = DEMO_PERSONAS.find((p) => p.email === e.target.value);
-                    if (role) void handleLaunchPersona(role);
-                  }}
-                >
-                  {DEMO_PERSONAS.map((p) => (
-                    <option value={p.email} key={p.id}>
-                      {p.name} ·{' '}
-                      {p.role === 'REQUESTER'
-                        ? 'Requester'
-                        : p.role === 'APPROVER'
-                          ? 'Reviewer'
-                          : 'Admin'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-          {activeTab === 'requests' && guided && guided.tenantId === auth.tenant.id ? (
-            <PurchaseGuide
-              request={guided}
-              email={auth.user.email}
-              busy={!!launchingPersonaId || isExecutingAction || dataLoading}
-              inspect={() => setSelectedRequestId(guided.id)}
-              approve={(id) => handleAction('APPROVE', guided.id, id)}
-              switchRole={(email) => {
-                const persona = DEMO_PERSONAS.find((p) => p.email === email);
-                if (persona) void handleLaunchPersona(persona);
-              }}
-            />
-          ) : (
-            activeTab === 'requests' && (
-              <p className="text-sm text-fg-secondary">
-                {auth.user.role === 'REQUESTER'
-                  ? 'Choose New Request to start. To follow the tutorial, use Enterprise Capital Expenditure and enter 145000 for the amount.'
-                  : 'Open Needs review to find requests waiting for a decision. Select a request to read the details.'}
-              </p>
-            )
-          )}
-          <details>
-            <summary className="text-sm font-medium cursor-pointer mb-3">
-              Workspace overview
-            </summary>
-            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Card 1: Pending Approvals */}
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('requests');
-                  setRequestFilter('pending_approval');
-                }}
-                className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
-              >
-                <div className="flex items-center justify-between ">
-                  <span className="text-sm font-bold  text-fg-secondary">Awaiting review</span>
-                  <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
-                    <Clock className="h-3 w-3" />
-                  </div>
-                </div>
-                <div className="flex items-baseline space-x-2 ">
-                  <span className="text-3xl font-bold text-fg-primary">
-                    {
-                      requests.filter((r) => r.status === 'IN_PROGRESS' || r.status === 'PENDING')
-                        .length
-                    }
-                  </span>
-                  <span className="text-sm text-accent font-bold ">open</span>
-                </div>
-                <p className="text-sm text-fg-secondary line-clamp-1  ">View your review queue</p>
-              </button>
-
-              {/* Card 2: Workflows */}
-              <button
-                type="button"
-                onClick={() => setActiveTab('workflows')}
-                className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
-              >
-                <div className="flex items-center justify-between ">
-                  <span className="text-sm font-bold  text-fg-secondary">Workflows</span>
-                  <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
-                    <GitBranch className="h-3 w-3" />
-                  </div>
-                </div>
-                <div className="flex items-baseline space-x-2 ">
-                  <span className="text-3xl font-bold text-fg-primary">{workflows.length}</span>
-                  <span className="text-sm text-fg-secondary font-bold ">total</span>
-                </div>
-                <p className="text-sm text-fg-secondary line-clamp-1  ">Browse workflows</p>
-              </button>
-
-              {/* Card 3: Out-of-Office Delegations */}
-              <button
-                type="button"
-                onClick={() => setActiveTab('delegations')}
-                className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
-              >
-                <div className="flex items-center justify-between ">
-                  <span className="text-sm font-bold  text-fg-secondary">Delegations</span>
-                  <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
-                    <UserCheck className="h-3 w-3" />
-                  </div>
-                </div>
-                <div className="flex items-baseline space-x-2 ">
-                  <span className="text-3xl font-bold text-fg-primary">
-                    {delegations.filter((d) => d.status === 'ACTIVE').length}
-                  </span>
-                  <span className="text-sm text-fg-secondary font-bold ">active</span>
-                </div>
-                <p className="text-sm text-fg-secondary line-clamp-1  ">
-                  {activeOutgoingDelegation ? 'Someone is covering for you' : 'Manage coverage'}
-                </p>
-              </button>
-
-              {/* Card 4: SHA-256 Audit Ledger */}
-              <button
-                type="button"
-                disabled={verifyingChain}
-                onClick={handleVerifyAuditChain}
-                className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
-              >
-                <div className="flex items-center justify-between ">
-                  <span className="text-sm font-bold  text-fg-secondary">Audit history</span>
-                  <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-emerald-500 group-hover:scale-105 transition-transform">
-                    <ShieldCheck className="h-3 w-3" />
-                  </div>
-                </div>
-                <div className="flex items-baseline space-x-2 ">
-                  <span className="text-lg font-bold text-fg-primary flex items-center space-x-1">
-                    {verifyingChain ? (
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-500" />
-                    ) : (
-                      <span>Verify history</span>
-                    )}
-                  </span>
-                  <span className="text-sm text-fg-tertiary">SHA-256</span>
-                </div>
-                <p className="text-sm text-fg-secondary line-clamp-1  ">Check for changes</p>
-              </button>
-            </div>
-          </details>
-        </section>
-
-        {/* Tab Controls & Primary Action Buttons */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-line font-mono">
-          <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-surface border border-line text-xs ">
-            <button
-              onClick={() => setActiveTab('requests')}
-              className={`px-3 py-1 rounded-lg font-bold transition-colors ${
-                activeTab === 'requests'
-                  ? 'bg-accent text-white'
-                  : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
-              }`}
-            >
-              Requests ({requests.length})
-            </button>
-            <button
-              onClick={() => setActiveTab('workflows')}
-              className={`px-3 py-1 rounded-lg font-bold transition-colors ${
-                activeTab === 'workflows'
-                  ? 'bg-accent text-white'
-                  : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
-              }`}
-            >
-              Workflows ({workflows.length})
-            </button>
-            <button
-              onClick={() => setActiveTab('delegations')}
-              className={`px-3 py-1 rounded-lg font-bold transition-colors flex items-center space-x-1.5 ${
-                activeTab === 'delegations'
-                  ? 'bg-accent text-white'
-                  : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
-              }`}
-            >
-              <UserCheck className="h-3 w-3" />
-              <span>Delegations ({delegations.length})</span>
-            </button>
-            {(auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN') && (
-              <button
-                onClick={() => {
-                  setActiveTab('webhooks');
-                  fetchDeliveries();
-                }}
-                className={`px-3 py-1 rounded-lg font-bold transition-colors flex items-center space-x-1.5 ${
-                  activeTab === 'webhooks'
-                    ? 'bg-accent text-white'
-                    : 'text-fg-secondary hover:text-fg-primary hover:bg-raised'
-                }`}
-              >
-                <Zap className="h-3 w-3" />
-                <span>Webhooks ({webhooks.length})</span>
-              </button>
-            )}
-          </div>
-
+        <div className={desk.heading}>
+          <h1>
+            {
+              {
+                requests: 'Requests',
+                workflows: 'Workflows',
+                delegations: 'Delegations',
+                webhooks: 'Webhooks',
+              }[activeTab]
+            }
+          </h1>{' '}
           {/* Action Buttons */}
-          <div className="flex items-center space-x-2 font-mono">
+          <div className="flex items-center space-x-2 ">
             <button
               onClick={() => {
                 fetchData();
@@ -1541,13 +1358,16 @@ export default function FlowGateApp() {
               <RefreshCw
                 className={`h-3 w-3 ${dataLoading || deliveriesLoading ? 'animate-spin' : ''}`}
               />
-              <span className="hidden sm:inline">Refresh</span>
             </button>
 
             {activeTab === 'requests' && (
               <button
-                onClick={() => setShowCreateRequestModal(true)}
-                className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-pressed text-white text-xs font-bold  flex items-center space-x-1 transition-colors"
+                disabled={!newRequestWorkflowId}
+                onClick={() => {
+                  setActionError(null);
+                  setShowCreateRequestModal(true);
+                }}
+                className="px-4 py-3 rounded-lg bg-accent hover:bg-accent-pressed text-white text-sm font-semibold  flex items-center space-x-1 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>New Request</span>
@@ -1559,14 +1379,14 @@ export default function FlowGateApp() {
                 <div className="flex items-center space-x-2">
                   <a
                     href="/workflows/new/builder"
-                    className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-pressed text-white text-xs font-bold  flex items-center space-x-1 transition-colors"
+                    className="px-4 py-3 rounded-lg bg-accent hover:bg-accent-pressed text-white text-sm font-semibold  flex items-center space-x-1 transition-colors"
                   >
                     <GitBranch className="h-3.5 w-3.5" />
                     <span>Visual Workflow Builder</span>
                   </a>
                   <button
                     onClick={() => setShowCreateWorkflowModal(true)}
-                    className="px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:border-accent text-fg-primary text-xs font-bold  flex items-center space-x-1 transition-colors"
+                    className="px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:border-accent text-fg-primary text-sm font-semibold  flex items-center space-x-1 transition-colors"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Quick Workflow</span>
@@ -1577,7 +1397,7 @@ export default function FlowGateApp() {
             {activeTab === 'delegations' && (
               <button
                 onClick={openCreateDelegation}
-                className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-pressed text-white text-xs font-bold  flex items-center space-x-1 transition-colors"
+                className="px-4 py-3 rounded-lg bg-accent hover:bg-accent-pressed text-white text-sm font-semibold  flex items-center space-x-1 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>New Delegation</span>
@@ -1588,7 +1408,7 @@ export default function FlowGateApp() {
               (auth.user.role === 'TENANT_ADMIN' || auth.user.role === 'SUPER_ADMIN') && (
                 <button
                   onClick={() => setShowCreateWebhookModal(true)}
-                  className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-pressed text-white text-xs font-bold  flex items-center space-x-1 transition-colors"
+                  className="px-4 py-3 rounded-lg bg-accent hover:bg-accent-pressed text-white text-sm font-semibold  flex items-center space-x-1 transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>New Webhook</span>
@@ -1596,202 +1416,121 @@ export default function FlowGateApp() {
               )}
           </div>
         </div>
-
-        {/* =================================================================== */}
-        {/* TAB 1: APPROVAL REQUESTS (BENTO VIEW) */}
-        {/* =================================================================== */}
+        {activeTab === 'requests' && !guided && !dataLoading && (
+          <p className={desk.hint}>
+            {!newRequestWorkflowId
+              ? 'An administrator needs to activate a workflow before you can submit a request.'
+              : auth.user.email === 'engineer@acme.com'
+                ? 'Choose New Request to try the server example or enter your own details.'
+                : auth.user.role === 'REQUESTER'
+                  ? 'Start with New Request. You can track decisions in My requests.'
+                  : 'Open a request in Needs review to read the details and make a decision.'}
+          </p>
+        )}
+        {activeTab === 'requests' && guided && guided.tenantId === auth.tenant.id ? (
+          <PurchaseGuide
+            request={guided}
+            email={auth.user.email}
+            busy={!!launchingPersonaId || isExecutingAction || dataLoading}
+            inspect={() => setSelectedRequestId(guided.id)}
+            approve={(id) => handleAction('APPROVE', guided.id, id)}
+            switchRole={(email) => {
+              const persona = DEMO_PERSONAS.find((p) => p.email === email);
+              if (persona) void handleLaunchPersona(persona);
+            }}
+          />
+        ) : null}
+        {/* Request inbox */}
         {activeTab === 'requests' && (
           <div className="space-y-4">
-            {/* Filter Sub-Tabs & Search Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface border border-border-subtle text-xs font-mono">
-                <button
-                  onClick={() => setRequestFilter('pending_approval')}
-                  className={`px-3 py-1.5 rounded-lg  text-[11px] font-semibold transition-all ${
-                    requestFilter === 'pending_approval'
-                      ? 'bg-amber-950/80 text-amber-300 border border-amber-700/80'
-                      : 'text-fg-muted hover:text-ink'
-                  }`}
-                >
-                  Needs review
-                </button>
-                <button
-                  onClick={() => setRequestFilter('mine')}
-                  className={`px-3 py-1.5 rounded-lg  text-[11px] font-semibold transition-all ${
-                    requestFilter === 'mine'
-                      ? 'bg-accent/20 text-accent-foreground border border-accent/40'
-                      : 'text-fg-muted hover:text-ink'
-                  }`}
-                >
-                  My requests
-                </button>
-                <button
-                  onClick={() => setRequestFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg  text-[11px] font-semibold transition-all ${
-                    requestFilter === 'all'
-                      ? 'bg-canvas text-ink border border-border-subtle'
-                      : 'text-fg-muted hover:text-ink'
-                  }`}
-                >
-                  All requests
-                </button>
+            <div className={desk.filters}>
+              <div aria-label="Filter requests" role="group">
+                {(['mine', 'pending_approval', 'all'] as const).map((filter) => (
+                  <button
+                    key={filter}
+                    aria-pressed={filter === requestFilter}
+                    onClick={() => {
+                      setRequestFilter(filter);
+                      setSearchQuery('');
+                    }}
+                  >
+                    {
+                      {
+                        mine: 'My requests',
+                        pending_approval: 'Needs review',
+                        all: 'All requests',
+                      }[filter]
+                    }
+                  </button>
+                ))}
               </div>
-
-              {/* Search Box */}
-              <div className="relative w-full sm:w-72">
-                <Search className="h-4 w-4 text-fg-muted absolute left-3 top-1/2 -translate-y-1/2" />
+              <label>
+                <Search size={16} />
                 <input
-                  type="text"
+                  type="search"
+                  aria-label="Search requests"
+                  placeholder="Search requests"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by title, user or ID"
-                  className="w-full bg-surface border border-border-subtle rounded-lg pl-9 pr-3 py-1.5 text-xs text-ink focus:outline-none focus:border-accent font-mono placeholder:text-fg-subtle"
                 />
-              </div>
+              </label>
             </div>
-
-            {/* Requests List */}
             {dataLoading ? (
-              <div className="py-20 text-center text-fg-muted space-y-3 font-mono">
-                <RefreshCw className="h-8 w-8 animate-spin mx-auto text-accent" />
-                <p className="text-xs ">[ Loading requests… ]</p>
-              </div>
+              <p role="status">Loading requests…</p>
             ) : filteredRequests.length === 0 ? (
-              <div className="p-16 text-center bg-surface rounded-lg border border-border-subtle space-y-4">
-                <FileText className="h-12 w-12 mx-auto text-fg-muted" />
-                <h3 className="font-sans font-bold text-lg text-ink">No approval requests found</h3>
-                <p className="text-xs text-fg-muted max-w-sm mx-auto font-mono">
-                  {requestFilter === 'pending_approval'
-                    ? 'You’re up to date.'
-                    : 'No requests match the selected view. Submit your first approval request.'}
+              <div className={desk.empty}>
+                <FileText size={25} />
+                <h2>
+                  {searchQuery
+                    ? 'No matching requests'
+                    : requestFilter === 'pending_approval'
+                      ? 'Nothing needs your review'
+                      : 'No requests yet'}
+                </h2>
+                <p>
+                  {searchQuery
+                    ? 'Try a shorter search.'
+                    : requestFilter === 'pending_approval'
+                      ? 'New reviews will appear here.'
+                      : 'Choose New Request to submit your first request.'}
                 </p>
-                <button
-                  onClick={() => setShowCreateRequestModal(true)}
-                  className="px-4 py-2 bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold  rounded-lg transition-colors"
-                >
-                  + Create Request
-                </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3.5">
+              <ul className={desk.list}>
                 {filteredRequests.map((req) => {
-                  const statusColors: Record<string, string> = {
-                    APPROVED: 'bg-emerald-950/80 text-emerald-300 border-emerald-800',
-                    REJECTED: 'bg-rose-950/80 text-rose-300 border-rose-800',
-                    IN_PROGRESS: 'bg-amber-950/80 text-amber-300 border-amber-800',
-                    CHANGES_REQUESTED: 'bg-blue-950/80 text-blue-300 border-blue-800',
-                    CANCELLED: 'bg-slate-800 text-slate-400 border-slate-700',
-                    PENDING: 'bg-slate-800 text-slate-300 border-slate-700',
-                  };
-
-                  const isPendingReview =
-                    req.requestedById !== auth.user.id &&
+                  const canReview =
                     requestFilter === 'pending_approval' &&
-                    req.id !== guidedId &&
-                    (req.status === 'IN_PROGRESS' || req.status === 'PENDING');
-
+                    req.requestedById !== auth.user.id &&
+                    req.status === 'IN_PROGRESS';
                   return (
-                    <div
-                      key={req.id}
-                      onClick={() => setSelectedRequestId(req.id)}
-                      className="p-5 rounded-lg bg-surface hover:bg-canvas border border-border-subtle hover:border-accent/50 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer group transition-colors"
-                    >
-                      {/* Left: Metadata, Title, Requester */}
-                      <div className="space-y-2 flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold  border ${
-                              statusColors[req.status] || 'bg-surface text-ink border-border-subtle'
-                            }`}
-                          >
-                            {req.status.replace('_', ' ')}
-                          </span>
-                          <span className="text-xs text-accent font-mono font-semibold flex items-center space-x-1">
-                            <GitBranch className="h-3 w-3" />
-                            <span>{req.workflowName}</span>
-                          </span>
-                          <span className="text-fg-subtle">•</span>
-                          <span className="text-[11px] text-fg-muted font-mono">
-                            {req.currentStep
-                              ? `Stage ${req.currentStep} of ${req.totalSteps}`
-                              : `Completed (${req.totalSteps} steps)`}
-                          </span>
-                        </div>
-
-                        <h4 className="font-sans font-bold text-ink text-base group-hover:text-accent transition-colors">
-                          {req.title}
-                        </h4>
-
-                        {req.description && (
-                          <p className="text-xs text-fg-muted line-clamp-1">{req.description}</p>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted pt-0.5 font-mono">
-                          <span>
-                            Requester: <strong className="text-ink">{req.requesterName}</strong>
-                          </span>
-                          <span>•</span>
-                          <span>Submitted: {new Date(req.createdAt).toLocaleDateString()}</span>
-                          <span>•</span>
-                          <span className="text-fg-subtle">ID: {req.id.slice(0, 8)}...</span>
-                        </div>
-                      </div>
-
-                      {/* Right: Actions Dock */}
-                      <div className="flex items-center space-x-2 self-end md:self-center flex-shrink-0">
-                        {/* 1-Click Approve / Reject (If In Review) */}
-                        {isPendingReview && (
-                          <div
-                            className="flex items-center space-x-1.5 mr-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              onClick={() => handleAction('APPROVE', req.id)}
-                              disabled={isExecutingAction}
-                              title="1-Click Approve"
-                              className="px-2.5 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900/90 text-emerald-300 border border-emerald-800 text-xs font-mono font-semibold uppercase flex items-center space-x-1 transition-all"
-                            >
-                              <ThumbsUp className="h-3 w-3" />
-                              <span className="hidden sm:inline">Approve</span>
-                            </button>
-                            <button
-                              onClick={() => handleAction('REJECT', req.id)}
-                              disabled={isExecutingAction}
-                              title="1-Click Reject"
-                              className="px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/90 text-rose-300 border border-rose-800 text-xs font-mono font-semibold uppercase flex items-center space-x-1 transition-all"
-                            >
-                              <ThumbsDown className="h-3 w-3" />
-                              <span className="hidden sm:inline">Reject</span>
-                            </button>
-                          </div>
-                        )}
-
-                        <a
-                          href={`/requests/${req.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="px-3.5 py-1.5 rounded-lg bg-surface hover:bg-canvas text-accent border border-accent/40 hover:border-accent text-xs font-mono font-semibold  flex items-center space-x-1.5 transition-colors"
-                        >
-                          <Activity className="h-3.5 w-3.5 text-accent" />
-                          <span>Workflow</span>
-                        </a>
-
-                        <button
-                          onClick={() => setSelectedRequestId(req.id)}
-                          className="px-3 py-1.5 rounded-lg bg-surface hover:bg-canvas text-ink border border-border-subtle text-xs font-mono font-medium  flex items-center space-x-1 transition-colors"
-                        >
-                          <span>{isPendingReview ? 'Review' : 'Details'}</span>
-                          <ChevronRight className="h-3.5 w-3.5 text-fg-muted" />
-                        </button>
-                      </div>
-                    </div>
+                    <li key={req.id}>
+                      <button className={desk.row} onClick={() => setSelectedRequestId(req.id)}>
+                        <span className={desk.title}>
+                          <b>{req.title}</b>
+                          <small>
+                            {req.requestedById === auth.user.id ? 'You' : req.requesterName} ·{' '}
+                            {new Date(req.createdAt).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })}
+                          </small>
+                        </span>
+                        <span className={desk.status} data-state={req.status}>
+                          {req.status.charAt(0) +
+                            req.status.slice(1).toLowerCase().replaceAll('_', ' ')}
+                        </span>
+                        <span className={desk.open}>
+                          {canReview ? 'Review' : 'Details'} <ChevronRight size={16} />
+                        </span>
+                      </button>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
           </div>
         )}
-
-        {/* =================================================================== */}
         {/* TAB 2: WORKFLOWS */}
         {/* =================================================================== */}
         {activeTab === 'workflows' && (
@@ -2108,28 +1847,137 @@ export default function FlowGateApp() {
             )}
           </div>
         )}
+        <details>
+          <summary className="text-sm font-medium cursor-pointer mb-3">Workspace overview</summary>
+          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Card 1: Pending Approvals */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('requests');
+                setRequestFilter('pending_approval');
+              }}
+              className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
+            >
+              <div className="flex items-center justify-between ">
+                <span className="text-sm font-bold  text-fg-secondary">Awaiting review</span>
+                <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
+                  <Clock className="h-3 w-3" />
+                </div>
+              </div>
+              <div className="flex items-baseline space-x-2 ">
+                <span className="text-3xl font-bold text-fg-primary">
+                  {
+                    requests.filter((r) => r.status === 'IN_PROGRESS' || r.status === 'PENDING')
+                      .length
+                  }
+                </span>
+                <span className="text-sm text-accent font-bold ">open</span>
+              </div>
+              <p className="text-sm text-fg-secondary line-clamp-1  ">View your review queue</p>
+            </button>
+
+            {/* Card 2: Workflows */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('workflows')}
+              className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
+            >
+              <div className="flex items-center justify-between ">
+                <span className="text-sm font-bold  text-fg-secondary">Workflows</span>
+                <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
+                  <GitBranch className="h-3 w-3" />
+                </div>
+              </div>
+              <div className="flex items-baseline space-x-2 ">
+                <span className="text-3xl font-bold text-fg-primary">{workflows.length}</span>
+                <span className="text-sm text-fg-secondary font-bold ">total</span>
+              </div>
+              <p className="text-sm text-fg-secondary line-clamp-1  ">Browse workflows</p>
+            </button>
+
+            {/* Card 3: Out-of-Office Delegations */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('delegations')}
+              className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
+            >
+              <div className="flex items-center justify-between ">
+                <span className="text-sm font-bold  text-fg-secondary">Delegations</span>
+                <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-accent group-hover:scale-105 transition-transform">
+                  <UserCheck className="h-3 w-3" />
+                </div>
+              </div>
+              <div className="flex items-baseline space-x-2 ">
+                <span className="text-3xl font-bold text-fg-primary">
+                  {delegations.filter((d) => d.status === 'ACTIVE').length}
+                </span>
+                <span className="text-sm text-fg-secondary font-bold ">active</span>
+              </div>
+              <p className="text-sm text-fg-secondary line-clamp-1  ">
+                {activeOutgoingDelegation ? 'Someone is covering for you' : 'Manage coverage'}
+              </p>
+            </button>
+
+            {/* Card 4: SHA-256 Audit Ledger */}
+            <button
+              type="button"
+              disabled={verifyingChain}
+              onClick={handleVerifyAuditChain}
+              className="text-left p-5 rounded-lg border border-line bg-surface/90 backdrop-blur-md cursor-pointer space-y-2.5 hover:border-accent transition-colors  group"
+            >
+              <div className="flex items-center justify-between ">
+                <span className="text-sm font-bold  text-fg-secondary">Audit history</span>
+                <div className="h-6 w-6 rounded-lg border border-line bg-raised flex items-center justify-center text-emerald-500 group-hover:scale-105 transition-transform">
+                  <ShieldCheck className="h-3 w-3" />
+                </div>
+              </div>
+              <div className="flex items-baseline space-x-2 ">
+                <span className="text-lg font-bold text-fg-primary flex items-center space-x-1">
+                  {verifyingChain ? (
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-500" />
+                  ) : (
+                    <span>Verify history</span>
+                  )}
+                </span>
+                <span className="text-sm text-fg-tertiary">SHA-256</span>
+              </div>
+              <p className="text-sm text-fg-secondary line-clamp-1  ">Check for changes</p>
+            </button>
+          </div>
+        </details>
       </main>
 
       {/* =================================================================== */}
       {/* MODAL: REQUEST DETAIL & APPROVAL ACTION */}
       {/* =================================================================== */}
       {selectedRequestId && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-surface border border-border-subtle rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-6">
+        <dialog
+          className={desk.details}
+          aria-label="Request details"
+          ref={detailDialog}
+          onClose={() => setSelectedRequestId(null)}
+        >
+          <div className="space-y-5">
+            {actionError && (
+              <p className="text-danger" role="alert">
+                {actionError}
+              </p>
+            )}
             {!selectedRequestDetail ? (
-              <div className="py-12 text-center text-fg-muted space-y-2 font-mono">
+              <div className="py-12 text-center text-fg-muted space-y-2 ">
                 <RefreshCw className="h-6 w-6 animate-spin mx-auto text-accent" />
-                <p className="text-xs">[ Loading request… ]</p>
+                <p className="text-sm">[ Loading request… ]</p>
               </div>
             ) : (
               <>
-                <div className="flex items-start justify-between border-b border-border-subtle pb-4">
+                <div className="flex flex-wrap gap-3 items-start justify-between border-b border-border-subtle pb-4">
                   <div className="space-y-1">
                     <div className="flex items-center space-x-2">
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold  bg-canvas text-accent border border-accent/40">
+                      <span className="px-2 py-0.5 rounded-lg text-[10px]  font-bold  bg-canvas text-accent border border-accent/40">
                         {selectedRequestDetail.workflowName}
                       </span>
-                      <span className="text-xs text-fg-muted font-mono">
+                      <span className="text-sm text-fg-muted ">
                         {new Date(selectedRequestDetail.createdAt).toLocaleString()}
                       </span>
                     </div>
@@ -2140,12 +1988,13 @@ export default function FlowGateApp() {
                   <div className="flex items-center space-x-2">
                     <a
                       href={`/requests/${selectedRequestDetail.id}`}
-                      className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/90 text-white text-xs font-mono font-semibold  flex items-center space-x-1.5 transition-colors"
+                      className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/90 text-white text-sm  font-semibold  flex items-center space-x-1.5 transition-colors"
                     >
                       <Activity className="h-3.5 w-3.5" />
                       <span>View workflow</span>
                     </a>
                     <button
+                      aria-label="Close details"
                       onClick={() => setSelectedRequestId(null)}
                       className="p-1.5 rounded-lg text-fg-muted hover:text-ink hover:bg-canvas"
                     >
@@ -2155,9 +2004,9 @@ export default function FlowGateApp() {
                 </div>
 
                 {selectedRequestDetail.description && (
-                  <div className="p-3.5 bg-obsidian-950 rounded-xl text-xs text-slate-300 border border-white/[0.08]">
-                    <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
-                      Description / Business Justification
+                  <div className="p-3.5 bg-raised rounded-xl text-sm text-fg-primary border border-white/[0.08]">
+                    <span className="text-[10px] font-bold uppercase text-fg-secondary block mb-1">
+                      Reason
                     </span>
                     {selectedRequestDetail.description}
                   </div>
@@ -2166,18 +2015,18 @@ export default function FlowGateApp() {
                 {/* Structured DAG Routing Parameters */}
                 {selectedRequestDetail.requestData &&
                   Object.keys(selectedRequestDetail.requestData).length > 0 && (
-                    <div className="p-3.5 bg-obsidian-950 rounded-xl text-xs text-slate-300 border border-white/[0.08] space-y-1.5">
-                      <span className="text-[10px] uppercase font-bold text-aurora-cyan tracking-wider block">
+                    <div className="p-3.5 bg-raised rounded-xl text-sm text-fg-primary border border-white/[0.08] space-y-1.5">
+                      <span className="text-[10px] uppercase font-bold text-fg-primary tracking-wider block">
                         Request details
                       </span>
                       <div className="flex flex-wrap gap-2">
                         {Object.entries(selectedRequestDetail.requestData).map(([k, v]) => (
                           <div
                             key={k}
-                            className="px-2.5 py-1 rounded-lg bg-obsidian-900 border border-white/[0.08] font-mono text-[11px] text-slate-300"
+                            className="px-2.5 py-1 rounded-lg bg-surface border border-white/[0.08]  text-[11px] text-fg-primary"
                           >
-                            <span className="text-slate-400">{k}:</span>{' '}
-                            <span className="text-emerald-400 font-semibold">
+                            <span className="text-fg-secondary">{k}:</span>{' '}
+                            <span className="text-fg-primary font-semibold">
                               {typeof v === 'boolean'
                                 ? v
                                   ? 'true'
@@ -2198,12 +2047,12 @@ export default function FlowGateApp() {
 
                 {/* Stepper Timeline */}
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold  text-slate-400">Approval Steps</h4>
+                  <h4 className="text-sm font-bold  text-fg-secondary">Approval Steps</h4>
                   <div className="space-y-2">
                     {selectedRequestDetail.steps.map((step) => (
                       <div
                         key={step.id}
-                        className="p-3 rounded-lg bg-canvas border border-border-subtle flex items-center justify-between text-xs font-mono"
+                        className="p-3 rounded-lg bg-canvas border border-border-subtle flex items-center justify-between text-sm "
                       >
                         <div className="flex items-center space-x-3">
                           <span className="h-6 w-6 rounded-lg bg-surface text-ink border border-border-subtle flex items-center justify-center font-bold text-[11px]">
@@ -2217,7 +2066,7 @@ export default function FlowGateApp() {
                             </span>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-surface border border-border-subtle text-ink uppercase">
+                        <span className="px-2 py-0.5 rounded-lg text-[10px]  font-bold bg-surface border border-border-subtle text-ink uppercase">
                           {step.status}
                         </span>
                       </div>
@@ -2229,35 +2078,35 @@ export default function FlowGateApp() {
                 {selectedRequestDetail.requestedById !== auth.user.id &&
                   (selectedRequestDetail.status === 'IN_PROGRESS' ||
                     selectedRequestDetail.status === 'PENDING') && (
-                    <div className="p-4 rounded-lg bg-canvas border border-border-subtle space-y-3 font-mono">
-                      <label className="block text-xs font-semibold text-ink ">
-                        Sign-off decision & review comments
+                    <div className="p-4 rounded-lg bg-canvas border border-border-subtle space-y-3 ">
+                      <label className="block text-sm font-semibold text-ink ">
+                        Review comments
                       </label>
                       <textarea
                         value={actionComments}
                         onChange={(e) => setActionComments(e.target.value)}
-                        placeholder="Add review feedback, compliance attestations, or rationale..."
-                        className="w-full bg-surface border border-border-subtle rounded-lg p-2.5 text-xs text-ink focus:outline-none focus:border-accent h-20 placeholder:text-fg-subtle"
+                        placeholder="Explain your decision (optional)"
+                        className="w-full bg-surface border border-border-subtle rounded-lg p-2.5 text-sm text-ink focus:outline-none focus:border-accent h-20 placeholder:text-fg-subtle"
                       />
-                      <div className="flex items-center justify-end space-x-2 pt-1">
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                         <button
                           onClick={() => handleAction('REQUEST_CHANGES')}
                           disabled={isExecutingAction}
-                          className="px-3.5 py-2 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-700/60 rounded-lg text-xs font-semibold  transition-colors"
+                          className="px-3.5 py-2 bg-amber-600/20 hover:bg-amber-600/30 text-fg-primary border border-amber-700/60 rounded-lg text-sm font-semibold  transition-colors"
                         >
                           Request Changes
                         </button>
                         <button
                           onClick={() => handleAction('REJECT')}
                           disabled={isExecutingAction}
-                          className="px-3.5 py-2 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700/60 rounded-lg text-xs font-semibold  transition-colors"
+                          className="px-3.5 py-2 bg-rose-600/20 hover:bg-rose-600/30 text-fg-primary border border-rose-700/60 rounded-lg text-sm font-semibold  transition-colors"
                         >
                           Reject
                         </button>
                         <button
                           onClick={() => handleAction('APPROVE')}
                           disabled={isExecutingAction}
-                          className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-xs font-semibold  transition-all flex items-center space-x-1"
+                          className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-sm font-semibold  transition-all flex items-center space-x-1"
                         >
                           <Check className="h-3.5 w-3.5" />
                           <span>Authorize Approval</span>
@@ -2268,51 +2117,88 @@ export default function FlowGateApp() {
               </>
             )}
           </div>
-        </div>
+        </dialog>
       )}
 
       {/* =================================================================== */}
       {/* MODAL: CREATE APPROVAL REQUEST */}
       {/* =================================================================== */}
       {showCreateRequestModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-surface border border-border-subtle rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
+        <dialog
+          ref={requestDialog}
+          className={desk.form}
+          aria-label="New request"
+          onCancel={(e) => {
+            if (submitting) e.preventDefault();
+          }}
+          onClose={() => setShowCreateRequestModal(false)}
+        >
+          <div className="space-y-5">
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <h3 className="font-sans font-bold text-base text-ink">Create Approval Request</h3>
+              <h3 className="font-sans font-bold text-base text-ink">New request</h3>
               <button
+                disabled={submitting}
                 onClick={() => setShowCreateRequestModal(false)}
+                aria-label="Close request form"
                 className="p-1 rounded-lg text-fg-muted hover:text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
+            {auth.user.email === 'engineer@acme.com' &&
+              selectedWorkflow?.name.startsWith('Enterprise Capital') && (
+                <button
+                  type="button"
+                  className={desk.example}
+                  onClick={() => {
+                    setNewRequestTitle('New servers for Engineering');
+                    setNewRequestDesc('We need four servers to run our new software.');
+                    setNewRequestData((prev) => ({
+                      ...prev,
+                      amount: 145000,
+                      department: 'Engineering',
+                      vendorRisk: 'LOW',
+                    }));
+                  }}
+                >
+                  Use the $145,000 server example
+                </button>
+              )}
             <form onSubmit={handleCreateRequest} className="space-y-4">
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
+                <label
+                  htmlFor="newRequestWorkflowId"
+                  className="block text-xs  font-semibold text-ink  mb-1"
+                >
                   Workflow
                 </label>
                 <select
+                  id="newRequestWorkflowId"
                   value={newRequestWorkflowId}
                   onChange={(e) => setNewRequestWorkflowId(e.target.value)}
-                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                  className="w-full bg-canvas border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent "
                 >
                   {workflows
                     .filter((w) => w.status === 'ACTIVE')
                     .map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.name} (v{w.version})
+                        {w.name.replace(/ & Security Review DAG$/, '')}
                       </option>
                     ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
-                  Request Title
+                <label
+                  htmlFor="newRequestTitle"
+                  className="block text-xs  font-semibold text-ink  mb-1"
+                >
+                  Request title
                 </label>
                 <input
                   type="text"
+                  id="newRequestTitle"
                   value={newRequestTitle}
                   onChange={(e) => setNewRequestTitle(e.target.value)}
                   required
@@ -2322,10 +2208,14 @@ export default function FlowGateApp() {
               </div>
 
               <div>
-                <label className="block text-xs font-mono font-semibold text-ink  mb-1">
-                  Why is this needed?
+                <label
+                  htmlFor="newRequestDesc"
+                  className="block text-xs  font-semibold text-ink  mb-1"
+                >
+                  Why is this needed? (optional)
                 </label>
                 <textarea
+                  id="newRequestDesc"
                   value={newRequestDesc}
                   onChange={(e) => setNewRequestDesc(e.target.value)}
                   placeholder="Explain how the team will use this purchase"
@@ -2340,29 +2230,29 @@ export default function FlowGateApp() {
               )}
               {/* Dynamic DAG Input Schema Parameters */}
               {inputSchema?.fields && inputSchema.fields.length > 0 && (
-                <div className="p-4 rounded-lg bg-canvas border border-border-subtle space-y-3 font-mono">
-                  <div className="flex items-center space-x-2">
-                    <GitBranch className="h-4 w-4 text-accent" />
-                    <span className="text-xs font-bold text-ink ">Request details</span>
-                  </div>
-                  <p className="text-[11px] text-fg-muted">
-                    These details determine who reviews your request.
-                  </p>
-                  <div className="space-y-3 pt-1">
+                <div>
+                  <div className={desk.fields}>
                     {inputSchema.fields.map((field) => (
                       <div key={field.name}>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-xs font-medium text-ink">
-                            {field.label}{' '}
+                          <label
+                            htmlFor={'field-' + field.name}
+                            className="text-xs font-medium text-ink"
+                          >
+                            {(
+                              {
+                                amount: 'Amount (USD)',
+                                department: 'Department',
+                                vendorRisk: 'Vendor risk',
+                              } as Record<string, string>
+                            )[field.name] || field.label}{' '}
                             {field.required && <span className="text-rose-400">*</span>}
                           </label>
-                          <span className="text-[10px] text-fg-muted font-mono">
-                            {field.name} ({field.type})
-                          </span>
                         </div>
 
                         {field.type === 'NUMBER' ? (
                           <input
+                            id={'field-' + field.name}
                             type="number"
                             min={field.minimum}
                             max={field.maximum}
@@ -2374,13 +2264,14 @@ export default function FlowGateApp() {
                               }))
                             }
                             required={field.required}
-                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent "
                           />
                         ) : field.type === 'STRING' &&
                           ((field.allowedValues && field.allowedValues.length > 0) ||
                             (Array.isArray((field as any).options) &&
                               (field as any).options.length > 0)) ? (
                           <select
+                            id={'field-' + field.name}
                             value={
                               newRequestData[field.name] ??
                               (field.allowedValues || (field as any).options)[0]
@@ -2391,7 +2282,7 @@ export default function FlowGateApp() {
                                 [field.name]: e.target.value,
                               }))
                             }
-                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent "
                           >
                             {(field.allowedValues || (field as any).options).map((opt: string) => (
                               <option key={opt} value={opt}>
@@ -2400,8 +2291,9 @@ export default function FlowGateApp() {
                             ))}
                           </select>
                         ) : field.type === 'BOOLEAN' ? (
-                          <label className="flex items-center space-x-2 cursor-pointer mt-1 bg-surface border border-border-subtle p-2.5 rounded-lg font-mono">
+                          <label className="flex items-center space-x-2 cursor-pointer mt-1 bg-surface border border-border-subtle p-2.5 rounded-lg ">
                             <input
+                              id={'field-' + field.name}
                               type="checkbox"
                               checked={!!newRequestData[field.name]}
                               onChange={(e) =>
@@ -2418,6 +2310,7 @@ export default function FlowGateApp() {
                           </label>
                         ) : (
                           <input
+                            id={'field-' + field.name}
                             type="text"
                             value={newRequestData[field.name] ?? ''}
                             onChange={(e) =>
@@ -2427,7 +2320,7 @@ export default function FlowGateApp() {
                               }))
                             }
                             required={field.required}
-                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent font-mono"
+                            className="w-full bg-surface border border-border-subtle rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent "
                           />
                         )}
                       </div>
@@ -2436,9 +2329,10 @@ export default function FlowGateApp() {
                 </div>
               )}
 
-              <div className="flex items-center justify-end space-x-2 pt-2 font-mono">
+              <div className="flex items-center justify-end space-x-2 pt-2 ">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => setShowCreateRequestModal(false)}
                   className="px-3.5 py-2 rounded-lg text-xs font-semibold  text-fg-muted hover:text-ink"
                 >
@@ -2454,7 +2348,7 @@ export default function FlowGateApp() {
               </div>
             </form>
           </div>
-        </div>
+        </dialog>
       )}
 
       {/* =================================================================== */}
